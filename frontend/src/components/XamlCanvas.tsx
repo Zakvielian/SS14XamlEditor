@@ -572,7 +572,7 @@ const CanvasNode = memo(function CanvasNode(props: CanvasNodeProps) {
     />
   );
 
-  // 1. Окно (DefaultWindow / FancyWindow / MedievalWindow / *Window)
+
   if (isRoot && isWindowControl(name)) {
     const effectiveTitleAttr =
       attrs['Title'] ?? (gamePreview ? (codeBehindHints?.titleText ?? null) : null);
@@ -866,7 +866,7 @@ const CanvasNode = memo(function CanvasNode(props: CanvasNodeProps) {
     );
   }
 
-  // 8. Button / TextureButton / MedievalButton / *Button
+
   if (name === 'Button' || name === 'TextureButton' || name.endsWith('Button')) {
     const info = resolveDisplayText(
       attrs['Text'] || controlHint?.text,
