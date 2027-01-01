@@ -48,6 +48,23 @@ function extractErrorMessage(status: number, data: unknown): string {
   return `HTTP ${status}`;
 }
 
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+export function isTransientBackendError(err: unknown): boolean {
+  if (err instanceof ApiError) {
+    return err.status === 502 || err.status === 503 || err.status === 504;
+  }
+  return err instanceof TypeError;
+}
+
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const response = await fetch(url, {
     headers: { 'Content-Type': 'application/json' },
@@ -62,14 +79,23 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
     } catch {
       // ignore json parse failure
     }
-    throw new Error(message);
+    throw new ApiError(response.status, message);
   }
 
   return response.json() as Promise<T>;
 }
 
 export const api = {
-  getWorkspace: () => request<WorkspaceInfo | null>('/api/workspace'),
+  checkHealth: async (): Promise<boolean> => {
+    try {
+      const response = await fetch('/api/health', { cache: 'no-store' });
+      return response.ok;
+    } catch {
+      return false;
+    }
+  },
+
+  getWorkspace: () => request<WorkspaceInfo | null>('/api/workspace/current'),
 
   openWorkspace: (rootPath: string) =>
     request<WorkspaceInfo>('/api/workspace/open', {
@@ -208,7 +234,7 @@ export const api = {
   getLogs: () => request<LogEntry[]>('/api/logs'),
 
   clearLogs: () =>
-    request<{ ok: boolean }>('/api/logs/clear', {
-      method: 'POST',
+    request<{ ok: boolean }>('/api/logs', {
+      method: 'DELETE',
     }),
 };

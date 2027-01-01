@@ -1047,6 +1047,7 @@ html, body, #root {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 6px;
   min-height: 28px;
   padding: 2px 10px;
   background: #333747;
@@ -1058,6 +1059,10 @@ html, body, #root {
   font-weight: 600;
   font-size: 13px;
   color: #f0f2f8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
 }
 
 .canvas-viewport.game-preview .rt-window-header {
@@ -1093,7 +1098,16 @@ html, body, #root {
 
 .canvas-viewport.game-preview .rt-button.rt-themed {
   border-radius: 0;
-  min-height: 24px;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  font-size: inherit;
+  color: inherit;
+}
+
+.canvas-viewport.game-preview .rt-button.rt-themed:hover {
+  background: transparent;
 }
 
 .rt-window-body {
@@ -1105,10 +1119,18 @@ html, body, #root {
   padding: 6px 10px 10px 10px;
 }
 
+.canvas-viewport.game-preview .rt-window.rt-themed .rt-window-body {
+  padding: 0;
+}
+
 .rt-tab-container {
   display: flex;
   flex-direction: column;
   min-height: 80px;
+}
+
+.canvas-viewport.game-preview .rt-tab-container {
+  min-height: 0;
 }
 
 .rt-tab-strip {
@@ -1144,17 +1166,29 @@ html, body, #root {
 .rt-tab-body {
   flex: 1;
   min-height: 0;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   background: #1f2128;
   border: 1px solid #3c4154;
   border-top: none;
   padding: 4px;
 }
 
+.canvas-viewport.game-preview .rt-tab-container.rt-themed .rt-tab-body {
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
 .rt-box,
 .rt-grid {
   min-height: 24px;
+}
+
+.canvas-viewport.game-preview .rt-box,
+.canvas-viewport.game-preview .rt-grid {
+  min-height: 0;
 }
 
 .rt-empty-container {
@@ -1166,6 +1200,11 @@ html, body, #root {
   flex-direction: column;
   min-height: 48px;
   background: rgba(0, 0, 0, 0.14);
+}
+
+.canvas-viewport.game-preview .rt-scroll {
+  min-height: 0;
+  background: transparent;
 }
 
 .rt-panel {
@@ -1200,6 +1239,8 @@ html, body, #root {
   justify-content: center;
   padding: 5px 12px;
   min-height: 26px;
+  max-width: 100%;
+  line-height: 1.2;
   background: #3a4054;
   border: 1px solid #59617d;
   border-radius: 2px;
@@ -1207,6 +1248,44 @@ html, body, #root {
   font-size: 12px;
   cursor: pointer;
   user-select: none;
+  overflow: hidden;
+}
+
+.rt-button-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.rt-option-button {
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.rt-option-triangle {
+  font-size: 10px;
+  line-height: 1;
+  opacity: 0.85;
+  flex-shrink: 0;
+}
+
+.rt-option-triangle-img {
+  width: 10px;
+  height: 10px;
+  display: block;
+  flex-shrink: 0;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.rt-do-not-measure {
+  height: 0;
+  min-height: 0;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
 }
 
 .rt-button:hover {
@@ -1227,11 +1306,29 @@ html, body, #root {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  max-width: 100%;
   padding: 2px 4px;
   font-size: 12px;
   color: #e4e6ee;
   cursor: pointer;
   user-select: none;
+  overflow: hidden;
+}
+
+.rt-checkbox-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.rt-checkbox-img {
+  width: 15px;
+  height: 15px;
+  display: block;
+  flex-shrink: 0;
+  image-rendering: pixelated;
+  pointer-events: none;
 }
 
 .rt-checkbox-box {
@@ -1261,6 +1358,37 @@ html, body, #root {
   align-items: center;
 }
 
+.canvas-viewport.game-preview .rt-label {
+  padding: 0;
+  font-size: inherit;
+  color: inherit;
+}
+
+.canvas-viewport.game-preview .rt-checkbox {
+  padding: 0;
+  font-size: inherit;
+  color: inherit;
+}
+
+.canvas-viewport.game-preview .rt-line-edit.rt-themed {
+  min-height: 0;
+  border-radius: 0;
+  font-size: inherit;
+  color: inherit;
+}
+
+.canvas-viewport.game-preview .rt-progress.rt-themed {
+  min-width: 0;
+  border-radius: 0;
+}
+
+.rt-label-clip {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
 .rt-loc-text {
   font-style: italic;
   color: #9cdcfe;
@@ -1276,11 +1404,28 @@ html, body, #root {
   font-size: 12px;
   display: flex;
   align-items: center;
+  overflow: hidden;
+}
+
+.rt-line-edit-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .rt-text-edit {
   min-height: 64px;
   align-items: flex-start;
+  overflow: auto;
+}
+
+.rt-text-edit .rt-line-edit-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow: visible;
+  text-overflow: clip;
 }
 
 .rt-line-edit.rt-placeholder {

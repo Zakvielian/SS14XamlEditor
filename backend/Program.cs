@@ -34,5 +34,6 @@ app.Use(async (context, next) =>
     }
 });
 
+app.MapGet("/api/health", () => Results.Ok(new { ok = true }));
 app.MapControllers();
 app.Run();

@@ -13,17 +13,19 @@ import {
 } from 'react';
 import type { TranslationKey } from '../i18n/translations';
 import type { CodeBehindHints, ControlHint, FontSpec, StylesCatalog } from '../types';
+import { decodeXmlEntities, parseLocKey } from '../utils/loc';
 import {
   buildIndexedStylesheet,
   matchControlStyle,
   matchSyntheticElementStyle,
+  multiplyColors,
   ss14ColorToCss,
   styleBoxToCss,
   type IndexedStylesheet,
 } from '../utils/styleMatcher';
 import { useRsiMeta, useTintedTextureUrl } from '../utils/textureTintCache';
 import type { XamlElementNode } from '../utils/xamlAst';
-import type { ResolvedCatalog } from '../utils/xamlCatalog';
+import { findControlInCatalog, type ResolvedCatalog } from '../utils/xamlCatalog';
 
 interface XamlCanvasProps {
   docKey: string;
@@ -117,12 +119,12 @@ function resolveDisplayText(
   previewLocale: string
 ): DisplayTextInfo {
   if (!raw) return { text: fallback, isUnresolvedLoc: false };
-  const locMatch = raw.trim().match(/^\{Loc\s+['"]([^'"]+)['"]\s*\}$/i);
-  if (!locMatch) {
-    return { text: raw, isUnresolvedLoc: false };
+  const decoded = decodeXmlEntities(raw);
+  const key = parseLocKey(raw);
+  if (!key) {
+    return { text: decoded, isUnresolvedLoc: false };
   }
 
-  const key = locMatch[1];
   if (previewLocale === 'raw') {
     return { text: key, isUnresolvedLoc: true };
   }
@@ -135,21 +137,62 @@ function resolveDisplayText(
   return { text: key, isUnresolvedLoc: true };
 }
 
-function renderRichTextMarkup(text: string): ReactNode {
+function OptionTriangle({
+  gamePreview,
+  indexedTheme,
+  catalog,
+  effectiveModulateSelf,
+}: {
+  gamePreview: boolean;
+  indexedTheme: IndexedStylesheet | null;
+  catalog: ResolvedCatalog | null;
+  effectiveModulateSelf: string | null;
+}) {
+  const staticColors = indexedTheme?.staticColors;
+  const matched = useMemo(
+    () =>
+      gamePreview
+        ? matchSyntheticElementStyle('TextureRect', ['optionTriangle'], indexedTheme, catalog)
+        : null,
+    [gamePreview, indexedTheme, catalog]
+  );
+  const texUrl = useTintedTextureUrl(
+    gamePreview ? (matched?.texturePath ?? null) : null,
+    multiplyColors(matched?.modulateSelf, effectiveModulateSelf, staticColors),
+    gamePreview
+  );
+
+  if (gamePreview && texUrl) {
+    return <img src={texUrl} alt="▾" className="rt-option-triangle-img" />;
+  }
+  return <span className="rt-option-triangle">▾</span>;
+}
+
+function renderRichTextMarkup(
+  text: string,
+  staticColors?: Record<string, string>
+): ReactNode {
   if (!text.includes('[')) return text;
 
   const tokenRe = /\[(\/?)(color|bold|italic|b|i|font)(?:=([^\]]+)|\s+size=(\d+))?\]/gi;
   const nodes: ReactNode[] = [];
-  const styleStack: CSSProperties[] = [];
+  const styleStack: Array<{ tag: string; style: CSSProperties }> = [];
 
   let lastIdx = 0;
   let match: RegExpExecArray | null;
   let keyCounter = 0;
 
+  const normalizeTag = (raw: string): string => {
+    const t = raw.toLowerCase();
+    if (t === 'b') return 'bold';
+    if (t === 'i') return 'italic';
+    return t;
+  };
+
   while ((match = tokenRe.exec(text)) !== null) {
     if (match.index > lastIdx) {
       const chunk = text.slice(lastIdx, match.index);
-      const merged: CSSProperties = Object.assign({}, ...styleStack);
+      const merged: CSSProperties = Object.assign({}, ...styleStack.map((s) => s.style));
       nodes.push(
         styleStack.length > 0 ? (
           <span key={keyCounter++} style={merged}>
@@ -162,23 +205,28 @@ function renderRichTextMarkup(text: string): ReactNode {
     }
 
     const isClose = match[1] === '/';
-    const tag = match[2].toLowerCase();
+    const tag = normalizeTag(match[2]);
     const argVal = match[3];
     const fontSizeArg = match[4];
 
     if (isClose) {
-      styleStack.pop();
+      for (let idx = styleStack.length - 1; idx >= 0; idx--) {
+        if (styleStack[idx].tag === tag) {
+          styleStack.splice(idx, 1);
+          break;
+        }
+      }
     } else if (tag === 'color' && argVal) {
-      const col = ss14ColorToCss(argVal);
-      styleStack.push(col ? { color: col } : {});
-    } else if (tag === 'bold' || tag === 'b') {
-      styleStack.push({ fontWeight: 700 });
-    } else if (tag === 'italic' || tag === 'i') {
-      styleStack.push({ fontStyle: 'italic' });
+      const col = ss14ColorToCss(argVal, staticColors);
+      styleStack.push({ tag, style: col ? { color: col } : {} });
+    } else if (tag === 'bold') {
+      styleStack.push({ tag, style: { fontWeight: 700 } });
+    } else if (tag === 'italic') {
+      styleStack.push({ tag, style: { fontStyle: 'italic' } });
     } else if (tag === 'font' && fontSizeArg) {
-      styleStack.push({ fontSize: `${Number(fontSizeArg)}px` });
+      styleStack.push({ tag, style: { fontSize: `${Number(fontSizeArg)}px` } });
     } else {
-      styleStack.push({});
+      styleStack.push({ tag, style: {} });
     }
 
     lastIdx = tokenRe.lastIndex;
@@ -186,7 +234,7 @@ function renderRichTextMarkup(text: string): ReactNode {
 
   if (lastIdx < text.length) {
     const tail = text.slice(lastIdx);
-    const merged: CSSProperties = Object.assign({}, ...styleStack);
+    const merged: CSSProperties = Object.assign({}, ...styleStack.map((s) => s.style));
     nodes.push(
       styleStack.length > 0 ? (
         <span key={keyCounter++} style={merged}>
@@ -201,15 +249,37 @@ function renderRichTextMarkup(text: string): ReactNode {
   return nodes.length > 0 ? nodes : text;
 }
 
-function isWindowControl(localName: string): boolean {
-  return (
+function isWindowControl(localName: string, catalog: ResolvedCatalog | null): boolean {
+  if (
     localName === 'DefaultWindow' ||
     localName === 'FancyWindow' ||
     localName === 'BaseWindow' ||
-    localName === 'SS14Window' ||
-    localName.endsWith('Window') ||
-    localName.endsWith('Menu')
-  );
+    localName === 'SS14Window'
+  ) {
+    return true;
+  }
+
+  if (catalog && catalog.raw.isReady) {
+    const ctrl = findControlInCatalog(catalog, localName, null).control;
+    if (ctrl) {
+      return ctrl.inheritanceChain.some(
+        (b) => b === 'BaseWindow' || b === 'DefaultWindow' || b === 'FancyWindow'
+      );
+    }
+  }
+
+  return localName.endsWith('Window');
+}
+
+function isFancyWindowControl(localName: string, catalog: ResolvedCatalog | null): boolean {
+  if (localName === 'FancyWindow') return true;
+  if (catalog && catalog.raw.isReady) {
+    const ctrl = findControlInCatalog(catalog, localName, null).control;
+    if (ctrl) {
+      return ctrl.inheritanceChain.includes('FancyWindow');
+    }
+  }
+  return false;
 }
 
 function computeCommonStyle(
@@ -255,6 +325,14 @@ function computeCommonStyle(
       style.flexGrow = stretchRatio;
       style.flexShrink = 1;
       style.flexBasis = '0%';
+      style.minWidth = style.minWidth ?? (node.localName === 'OptionButton' ? '48px' : '0px');
+    } else if (
+      node.localName === 'Button' ||
+      node.localName === 'OptionButton' ||
+      node.localName === 'CheckBox' ||
+      node.localName === 'TextureButton'
+    ) {
+      style.flexShrink = 1;
       style.minWidth = style.minWidth ?? '0px';
     }
     if (vAlign === 'Top') style.alignSelf = 'flex-start';
@@ -355,6 +433,7 @@ function computeCommonStyle(
 interface CanvasNodeProps {
   node: XamlElementNode;
   parentNode: XamlElementNode | null;
+  ancestorNodes: XamlElementNode[];
   parentKind: ParentLayoutKind;
   isRoot?: boolean;
   isSelected: boolean;
@@ -378,6 +457,7 @@ const CanvasNode = memo(function CanvasNode(props: CanvasNodeProps) {
   const {
     node,
     parentNode,
+    ancestorNodes,
     parentKind,
     isRoot = false,
     isSelected,
@@ -402,60 +482,161 @@ const CanvasNode = memo(function CanvasNode(props: CanvasNodeProps) {
   const staticColors = indexedTheme?.staticColors;
   const controlHint =
     gamePreview && attrs['Name'] ? (codeBehindHints?.controls[attrs['Name']] ?? null) : null;
+  const isWinRoot = isRoot && isWindowControl(name, catalog);
+  const isFancyWin = isWinRoot && isFancyWindowControl(name, catalog);
 
   const matchedStyle = useMemo(
-    () => (gamePreview ? matchControlStyle(node, parentNode, indexedTheme, catalog) : null),
-    [gamePreview, node, parentNode, indexedTheme, catalog]
+    () =>
+      gamePreview
+        ? matchControlStyle(node, parentNode, indexedTheme, catalog, ancestorNodes)
+        : null,
+    [gamePreview, node, parentNode, ancestorNodes, indexedTheme, catalog]
   );
 
   // Стили шапки, заголовка, фона и кнопки закрытия окна из таблицы стилей сборки (только для корневого окна в Игровом виде)
-  const windowHeaderMatched = useMemo(
+  const windowHeaderMatched = useMemo(() => {
+    if (!gamePreview || !isWinRoot) return null;
+    const primary = matchSyntheticElementStyle(
+      'PanelContainer',
+      [isFancyWin ? 'WindowHeader' : 'windowHeader'],
+      indexedTheme,
+      catalog
+    );
+    if (primary.matchedRuleCount > 0) return primary;
+    return matchSyntheticElementStyle(
+      'PanelContainer',
+      [isFancyWin ? 'windowHeader' : 'WindowHeader'],
+      indexedTheme,
+      catalog
+    );
+  }, [gamePreview, isWinRoot, isFancyWin, indexedTheme, catalog]);
+
+  const windowTitleMatched = useMemo(() => {
+    if (!gamePreview || !isWinRoot) return null;
+    const primary = matchSyntheticElementStyle(
+      'Label',
+      [isFancyWin ? 'WindowTitle' : 'windowTitle'],
+      indexedTheme,
+      catalog
+    );
+    if (primary.matchedRuleCount > 0) return primary;
+    return matchSyntheticElementStyle(
+      'Label',
+      [isFancyWin ? 'windowTitle' : 'WindowTitle'],
+      indexedTheme,
+      catalog
+    );
+  }, [gamePreview, isWinRoot, isFancyWin, indexedTheme, catalog]);
+
+  const windowPanelMatched = useMemo(() => {
+    if (!gamePreview || !isWinRoot) return null;
+    const primary = matchSyntheticElementStyle(
+      'PanelContainer',
+      [isFancyWin ? 'WindowPanel' : 'windowPanel'],
+      indexedTheme,
+      catalog
+    );
+    if (primary.matchedRuleCount > 0) return primary;
+    return matchSyntheticElementStyle(
+      'PanelContainer',
+      [isFancyWin ? 'windowPanel' : 'WindowPanel'],
+      indexedTheme,
+      catalog
+    );
+  }, [gamePreview, isWinRoot, isFancyWin, indexedTheme, catalog]);
+
+  const windowCloseMatched = useMemo(() => {
+    if (!gamePreview || !isWinRoot) return null;
+    const primary = matchSyntheticElementStyle(
+      'TextureButton',
+      [isFancyWin ? 'WindowCloseButton' : 'windowCloseButton'],
+      indexedTheme,
+      catalog
+    );
+    if (primary.matchedRuleCount > 0) return primary;
+    return matchSyntheticElementStyle(
+      'TextureButton',
+      [isFancyWin ? 'windowCloseButton' : 'WindowCloseButton'],
+      indexedTheme,
+      catalog
+    );
+  }, [gamePreview, isWinRoot, isFancyWin, indexedTheme, catalog]);
+
+  const isCheckBox = name === 'CheckBox';
+  const checkBoxPressed = isCheckBox && parseBool(attrs['Pressed']);
+  const checkBoxIconMatched = useMemo(
     () =>
-      gamePreview && isRoot && isWindowControl(name)
-        ? matchSyntheticElementStyle('PanelContainer', ['windowHeader', 'WindowHeader'], indexedTheme, catalog)
+      gamePreview && isCheckBox
+        ? matchSyntheticElementStyle(
+            'TextureRect',
+            checkBoxPressed ? ['checkBox', 'checkBoxChecked'] : ['checkBox'],
+            indexedTheme,
+            catalog
+          )
         : null,
-    [gamePreview, isRoot, name, indexedTheme, catalog]
+    [gamePreview, isCheckBox, checkBoxPressed, indexedTheme, catalog]
   );
 
-  const windowTitleMatched = useMemo(
-    () =>
-      gamePreview && isRoot && isWindowControl(name)
-        ? matchSyntheticElementStyle('Label', ['windowTitle', 'WindowTitle'], indexedTheme, catalog)
-        : null,
-    [gamePreview, isRoot, name, indexedTheme, catalog]
-  );
+  // В RobustToolbox ActualModulateSelf = ModulateSelfOverride ?? hint ?? rule.modulateSelf,
+  // и он УМНОЖАЕТСЯ на StyleBoxTexture.Modulate / цвета StyleBoxFlat.
+  const effectiveModulateSelf = attrs['ModulateSelfOverride']
+    ? matchedStyle?.modulateSelf ?? null
+    : (gamePreview ? controlHint?.modulateSelf : null) ?? matchedStyle?.modulateSelf ?? null;
 
-  const windowPanelMatched = useMemo(
-    () =>
-      gamePreview && isRoot && isWindowControl(name)
-        ? matchSyntheticElementStyle('PanelContainer', ['windowPanel', 'WindowPanel'], indexedTheme, catalog)
-        : null,
-    [gamePreview, isRoot, name, indexedTheme, catalog]
+  const styleBoxTexModulate = multiplyColors(
+    matchedStyle?.styleBox?.kind === 'texture' ? matchedStyle.styleBox.modulate : null,
+    effectiveModulateSelf,
+    staticColors
   );
-
-  const windowCloseMatched = useMemo(
-    () =>
-      gamePreview && isRoot && isWindowControl(name)
-        ? matchSyntheticElementStyle('TextureButton', ['windowCloseButton', 'WindowCloseButton'], indexedTheme, catalog)
-        : null,
-    [gamePreview, isRoot, name, indexedTheme, catalog]
-  );
-
-  const explicitModulateSelf =
-    attrs['ModulateSelfOverride'] ?? (gamePreview ? (controlHint?.modulateSelf ?? null) : null);
   const styleBoxTexUrl = useTintedTextureUrl(
     gamePreview && matchedStyle?.styleBox?.kind === 'texture'
       ? matchedStyle.styleBox.texturePath
       : null,
-    explicitModulateSelf ?? matchedStyle?.styleBox?.modulate ?? matchedStyle?.modulateSelf,
+    styleBoxTexModulate,
     gamePreview
+  );
+
+  const tabInactiveTexModulate = multiplyColors(
+    matchedStyle?.inactiveStyleBox?.kind === 'texture'
+      ? matchedStyle.inactiveStyleBox.modulate
+      : null,
+    effectiveModulateSelf,
+    staticColors
+  );
+  const tabInactiveTexUrl = useTintedTextureUrl(
+    gamePreview && name === 'TabContainer' && matchedStyle?.inactiveStyleBox?.kind === 'texture'
+      ? matchedStyle.inactiveStyleBox.texturePath
+      : null,
+    tabInactiveTexModulate,
+    gamePreview && name === 'TabContainer'
+  );
+
+  const progressFgModulate = multiplyColors(
+    matchedStyle?.foregroundStyleBox?.kind === 'texture'
+      ? matchedStyle.foregroundStyleBox.modulate
+      : null,
+    effectiveModulateSelf,
+    staticColors
+  );
+  const progressFgTexUrl = useTintedTextureUrl(
+    gamePreview &&
+      (name === 'ProgressBar' || name === 'Slider') &&
+      matchedStyle?.foregroundStyleBox?.kind === 'texture'
+      ? matchedStyle.foregroundStyleBox.texturePath
+      : null,
+    progressFgModulate,
+    gamePreview && (name === 'ProgressBar' || name === 'Slider')
   );
 
   const windowHeaderTexUrl = useTintedTextureUrl(
     gamePreview && windowHeaderMatched?.styleBox?.kind === 'texture'
       ? windowHeaderMatched.styleBox.texturePath
       : null,
-    windowHeaderMatched?.styleBox?.modulate ?? windowHeaderMatched?.modulateSelf,
+    multiplyColors(
+      windowHeaderMatched?.styleBox?.modulate,
+      windowHeaderMatched?.modulateSelf,
+      staticColors
+    ),
     gamePreview
   );
 
@@ -463,7 +644,11 @@ const CanvasNode = memo(function CanvasNode(props: CanvasNodeProps) {
     gamePreview && windowPanelMatched?.styleBox?.kind === 'texture'
       ? windowPanelMatched.styleBox.texturePath
       : null,
-    windowPanelMatched?.styleBox?.modulate ?? windowPanelMatched?.modulateSelf,
+    multiplyColors(
+      windowPanelMatched?.styleBox?.modulate,
+      windowPanelMatched?.modulateSelf,
+      staticColors
+    ),
     gamePreview
   );
 
@@ -473,17 +658,41 @@ const CanvasNode = memo(function CanvasNode(props: CanvasNodeProps) {
     gamePreview
   );
 
-  const rawTexPath = attrs['TexturePath'] ?? attrs['TextureNormal'] ?? matchedStyle?.texturePath ?? null;
+  const checkBoxTexUrl = useTintedTextureUrl(
+    gamePreview && isCheckBox ? (checkBoxIconMatched?.texturePath ?? null) : null,
+    multiplyColors(checkBoxIconMatched?.modulateSelf, effectiveModulateSelf, staticColors),
+    gamePreview && isCheckBox
+  );
+
+  const isTexBtnNode = name === 'TextureButton';
+  const btnDisabled = parseBool(attrs['Disabled']);
+  const btnPressed = parseBool(attrs['Pressed']);
+  const rawTexPath =
+    (isTexBtnNode
+      ? (btnDisabled ? attrs['TextureDisabled'] : null) ??
+        (btnPressed ? attrs['TexturePressed'] : null) ??
+        attrs['TextureNormal'] ??
+        attrs['TexturePath']
+      : attrs['TexturePath'] ?? attrs['TextureNormal']) ??
+    matchedStyle?.texturePath ??
+    null;
+
   const isRsiPath = Boolean(rawTexPath && rawTexPath.toLowerCase().includes('.rsi'));
+  const combinedTexModulate = multiplyColors(attrs['Modulate'], effectiveModulateSelf, staticColors);
   const directTexUrl = useTintedTextureUrl(
     gamePreview && !isRsiPath ? rawTexPath : null,
-    attrs['Modulate'] ?? attrs['ModulateSelfOverride'] ?? matchedStyle?.modulateSelf,
+    combinedTexModulate,
     gamePreview
   );
   const rsiMeta = useRsiMeta(
     gamePreview && isRsiPath ? rawTexPath : null,
     attrs['State'] ?? null,
     gamePreview
+  );
+  const rsiTintedUrl = useTintedTextureUrl(
+    gamePreview && isRsiPath ? (rsiMeta?.imageUrl ?? null) : null,
+    combinedTexModulate,
+    gamePreview && isRsiPath
   );
 
   const [texLoadFailed, setTexLoadFailed] = useState(false);
@@ -494,31 +703,44 @@ const CanvasNode = memo(function CanvasNode(props: CanvasNodeProps) {
     setTexNaturalSize(null);
   }, [rawTexPath, directTexUrl]);
 
+  const childAncestors = useMemo(() => [node, ...ancestorNodes], [node, ancestorNodes]);
+
   if (node.isPropertyElement) return null;
 
   const visualChildren = node.children.filter((c) => !c.isPropertyElement);
   const effectiveSelected = !gamePreview && isSelected;
 
   const layoutStyle = computeCommonStyle(node, parentKind, gamePreview, controlHint);
-  const themeBoxCss = gamePreview
-    ? styleBoxToCss(matchedStyle?.styleBox ?? null, styleBoxTexUrl, staticColors)
-    : {};
+  const themeBoxCss =
+    gamePreview && name !== 'TabContainer'
+      ? styleBoxToCss(
+          matchedStyle?.styleBox ?? null,
+          styleBoxTexUrl,
+          staticColors,
+          effectiveModulateSelf
+        )
+      : {};
 
   const fontCss: CSSProperties = {};
-  const effectiveFont = gamePreview
-    ? (controlHint?.font ?? matchedStyle?.font ?? (isRoot ? defaultFont : null))
-    : null;
+  const explicitFont = gamePreview ? (controlHint?.font ?? matchedStyle?.font ?? null) : null;
+  const effectiveFont = explicitFont ?? (gamePreview && isRoot ? defaultFont : null);
   if (effectiveFont) {
     fontCss.fontFamily = `"${effectiveFont.familyName}", -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif`;
-    if (controlHint?.font || matchedStyle?.font) {
-      fontCss.fontSize = `${effectiveFont.size}px`;
-    }
+    fontCss.fontSize = `${effectiveFont.size}px`;
+    // Загруженный .ttf уже имеет нужную жирность/курсив — отключаем синтетический faux-bold/italic
+    fontCss.fontWeight = 400;
+    fontCss.fontStyle = 'normal';
   }
+  const rawFontColor = attrs['FontColorOverride']
+    ? matchedStyle?.fontColor ?? attrs['FontColorOverride']
+    : (gamePreview ? controlHint?.fontColor : null) ?? matchedStyle?.fontColor ?? null;
+  // В RobustToolbox ModulateSelfOverride/modulate-self влияет на отрисовку самого контрола:
+  // у Label/RichTextLabel модулирует текст, а у Button/PanelContainer/CheckBox — только фон/рамку, не дочерний текст.
+  const shouldModulateFont = name === 'Label' || name === 'RichTextLabel';
   const effectiveFontColor = ss14ColorToCss(
-    matchedStyle?.fontColor ??
-      attrs['FontColorOverride'] ??
-      (gamePreview ? controlHint?.fontColor : null) ??
-      null,
+    shouldModulateFont
+      ? multiplyColors(rawFontColor, effectiveModulateSelf, staticColors)
+      : rawFontColor,
     staticColors
   );
   if (effectiveFontColor) {
@@ -553,6 +775,7 @@ const CanvasNode = memo(function CanvasNode(props: CanvasNodeProps) {
       key={child.path}
       node={child}
       parentNode={node}
+      ancestorNodes={childAncestors}
       parentKind={childKind}
       isSelected={selectedPath === child.path}
       selectedPath={selectedPath}
@@ -572,16 +795,38 @@ const CanvasNode = memo(function CanvasNode(props: CanvasNodeProps) {
     />
   );
 
-
-  if (isRoot && isWindowControl(name)) {
+  if (isWinRoot) {
     const effectiveTitleAttr =
       attrs['Title'] ?? (gamePreview ? (codeBehindHints?.titleText ?? null) : null);
     const titleInfo = resolveDisplayText(effectiveTitleAttr, name, locEntries, previewLocale);
+    const winPanelBox = windowPanelMatched?.styleBox ?? null;
+    const isFlatWinPanel = winPanelBox?.kind === 'flat';
     const windowPanelCss = gamePreview
-      ? styleBoxToCss(windowPanelMatched?.styleBox ?? null, windowPanelTexUrl, staticColors)
+      ? styleBoxToCss(
+          winPanelBox,
+          windowPanelTexUrl,
+          staticColors,
+          windowPanelMatched?.modulateSelf,
+          { omitPadding: isFlatWinPanel }
+        )
       : {};
+    const windowBodyStyle: CSSProperties = {};
+    if (gamePreview && isFlatWinPanel && winPanelBox) {
+      const pt = winPanelBox.paddingTop != null && winPanelBox.paddingTop >= 0 ? winPanelBox.paddingTop : 0;
+      const pr = winPanelBox.paddingRight != null && winPanelBox.paddingRight >= 0 ? winPanelBox.paddingRight : 0;
+      const pb = winPanelBox.paddingBottom != null && winPanelBox.paddingBottom >= 0 ? winPanelBox.paddingBottom : 0;
+      const pl = winPanelBox.paddingLeft != null && winPanelBox.paddingLeft >= 0 ? winPanelBox.paddingLeft : 0;
+      if (pt > 0 || pr > 0 || pb > 0 || pl > 0) {
+        windowBodyStyle.padding = `${pt}px ${pr}px ${pb}px ${pl}px`;
+      }
+    }
     const windowHeaderCss = gamePreview
-      ? styleBoxToCss(windowHeaderMatched?.styleBox ?? null, windowHeaderTexUrl, staticColors)
+      ? styleBoxToCss(
+          windowHeaderMatched?.styleBox ?? null,
+          windowHeaderTexUrl,
+          staticColors,
+          windowHeaderMatched?.modulateSelf
+        )
       : {};
 
     const titleStyle: CSSProperties = {};
@@ -590,9 +835,8 @@ const CanvasNode = memo(function CanvasNode(props: CanvasNodeProps) {
       if (tFont) {
         titleStyle.fontFamily = `"${tFont.familyName}", -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif`;
         titleStyle.fontSize = `${tFont.size}px`;
-        if (tFont.path.toLowerCase().includes('bold')) {
-          titleStyle.fontWeight = 400;
-        }
+        titleStyle.fontWeight = 400;
+        titleStyle.fontStyle = 'normal';
       }
       const tColor = ss14ColorToCss(windowTitleMatched?.fontColor, staticColors);
       if (tColor) titleStyle.color = tColor;
@@ -618,6 +862,7 @@ const CanvasNode = memo(function CanvasNode(props: CanvasNodeProps) {
           <span
             className={`rt-window-title ${titleInfo.isUnresolvedLoc ? 'rt-loc-text' : ''}`}
             style={titleStyle}
+            title={titleInfo.text}
           >
             {titleInfo.text}
           </span>
@@ -627,7 +872,7 @@ const CanvasNode = memo(function CanvasNode(props: CanvasNodeProps) {
             <span className="rt-window-close">×</span>
           )}
         </div>
-        <div className="rt-window-body">
+        <div className="rt-window-body" style={windowBodyStyle}>
           {visualChildren.map((child) => renderChild(child, 'control'))}
         </div>
       </div>
@@ -642,6 +887,36 @@ const CanvasNode = memo(function CanvasNode(props: CanvasNodeProps) {
     );
     const activeChild = visualChildren[currentTab] ?? null;
     const tabsVisible = parseBool(attrs['TabsVisible'], true);
+    const activeTabStyle: CSSProperties = gamePreview
+      ? {
+          ...styleBoxToCss(
+            matchedStyle?.styleBox ?? null,
+            styleBoxTexUrl,
+            staticColors,
+            effectiveModulateSelf
+          ),
+          ...(matchedStyle?.fontColor
+            ? {
+                color: ss14ColorToCss(matchedStyle.fontColor, staticColors),
+              }
+            : {}),
+        }
+      : {};
+    const inactiveTabStyle: CSSProperties = gamePreview
+      ? {
+          ...styleBoxToCss(
+            matchedStyle?.inactiveStyleBox ?? null,
+            tabInactiveTexUrl,
+            staticColors,
+            effectiveModulateSelf
+          ),
+          ...(matchedStyle?.inactiveFontColor
+            ? {
+                color: ss14ColorToCss(matchedStyle.inactiveFontColor, staticColors),
+              }
+            : {}),
+        }
+      : {};
 
     return (
       <div
@@ -658,11 +933,13 @@ const CanvasNode = memo(function CanvasNode(props: CanvasNodeProps) {
                 child.attrMap['Name'] ||
                 `Tab ${idx + 1}`;
               const info = resolveDisplayText(rawTitle, `Tab ${idx + 1}`, locEntries, previewLocale);
+              const isActive = idx === currentTab;
               return (
                 <button
                   key={child.path}
                   type="button"
-                  className={`rt-tab-btn ${idx === currentTab ? 'active' : ''} ${
+                  style={isActive ? activeTabStyle : inactiveTabStyle}
+                  className={`rt-tab-btn ${isActive ? 'active' : ''} ${
                     info.isUnresolvedLoc ? 'rt-loc-text' : ''
                   }`}
                   onClick={(e) => {
@@ -679,7 +956,7 @@ const CanvasNode = memo(function CanvasNode(props: CanvasNodeProps) {
         )}
         <div className="rt-tab-body">
           {activeChild ? (
-            renderChild(activeChild, 'vertical-box')
+            renderChild(activeChild, 'control')
           ) : !gamePreview ? (
             <div className="rt-empty-slot">Empty TabContainer</div>
           ) : null}
@@ -858,25 +1135,91 @@ const CanvasNode = memo(function CanvasNode(props: CanvasNodeProps) {
         style={baseStyle}
         onClick={handleClick}
       >
-        <span className={`rt-checkbox-box ${checked ? 'checked' : ''}`}>
-          {checked ? '✓' : ''}
+        {gamePreview && checkBoxTexUrl ? (
+          <img src={checkBoxTexUrl} alt={checked ? '✓' : ''} className="rt-checkbox-img" />
+        ) : (
+          <span className={`rt-checkbox-box ${checked ? 'checked' : ''}`}>
+            {checked ? '✓' : ''}
+          </span>
+        )}
+        <span
+          className={`rt-checkbox-text ${info.isUnresolvedLoc ? 'rt-loc-text' : ''}`}
+          title={info.text || undefined}
+        >
+          {info.text || (gamePreview ? '' : 'CheckBox')}
         </span>
-        <span className={info.isUnresolvedLoc ? 'rt-loc-text' : ''}>{info.text || 'CheckBox'}</span>
       </div>
     );
   }
 
+  // DoNotMeasure always measures as (0, 0) in RobustToolbox (used for hidden measurement templates)
+  if (name === 'DoNotMeasure') {
+    if (gamePreview) return null;
+    return (
+      <div
+        data-badge={badgeLabel}
+        className={`${wrapperClass} rt-do-not-measure`}
+        onClick={handleClick}
+      />
+    );
+  }
+
+  if (name === 'OptionButton') {
+    const info = resolveDisplayText(
+      attrs['Text'] || controlHint?.text,
+      gamePreview ? '' : name,
+      locEntries,
+      previewLocale
+    );
+    const disabled = parseBool(attrs['Disabled']);
+    const pressed = parseBool(attrs['Pressed']);
+    return (
+      <div
+        data-badge={badgeLabel}
+        className={`${wrapperClass} rt-button rt-option-button ${disabled ? 'rt-disabled' : ''} ${
+          pressed ? 'rt-pressed' : ''
+        }`}
+        style={baseStyle}
+        onClick={handleClick}
+      >
+        <span
+          className={`rt-button-text ${info.isUnresolvedLoc ? 'rt-loc-text' : ''}`}
+          title={info.text || undefined}
+        >
+          {info.text}
+        </span>
+        <OptionTriangle
+          gamePreview={gamePreview}
+          indexedTheme={indexedTheme}
+          catalog={catalog}
+          effectiveModulateSelf={effectiveModulateSelf}
+        />
+      </div>
+    );
+  }
 
   if (name === 'Button' || name === 'TextureButton' || name.endsWith('Button')) {
     const info = resolveDisplayText(
       attrs['Text'] || controlHint?.text,
-      visualChildren.length > 0 ? '' : name === 'TextureButton' ? '' : name,
+      visualChildren.length > 0 || gamePreview || name === 'TextureButton' ? '' : name,
       locEntries,
       previewLocale
     );
     const disabled = parseBool(attrs['Disabled']);
     const pressed = parseBool(attrs['Pressed']);
     const isTexBtn = name === 'TextureButton' && directTexUrl && !texLoadFailed;
+    const textAlign = attrs['TextAlign']?.toLowerCase();
+    const buttonStyle: CSSProperties = { ...baseStyle };
+    if (textAlign === 'left') {
+      buttonStyle.justifyContent = 'flex-start';
+      buttonStyle.textAlign = 'left';
+    } else if (textAlign === 'right') {
+      buttonStyle.justifyContent = 'flex-end';
+      buttonStyle.textAlign = 'right';
+    } else if (textAlign === 'center') {
+      buttonStyle.justifyContent = 'center';
+      buttonStyle.textAlign = 'center';
+    }
 
     return (
       <div
@@ -884,7 +1227,7 @@ const CanvasNode = memo(function CanvasNode(props: CanvasNodeProps) {
         className={`${wrapperClass} rt-button ${disabled ? 'rt-disabled' : ''} ${
           pressed ? 'rt-pressed' : ''
         } ${isTexBtn ? 'rt-texture-button' : ''}`}
-        style={baseStyle}
+        style={buttonStyle}
         onClick={handleClick}
       >
         {isTexBtn ? (
@@ -897,7 +1240,12 @@ const CanvasNode = memo(function CanvasNode(props: CanvasNodeProps) {
         ) : visualChildren.length > 0 ? (
           visualChildren.map((child) => renderChild(child, 'horizontal-box'))
         ) : (
-          <span className={info.isUnresolvedLoc ? 'rt-loc-text' : ''}>{info.text}</span>
+          <span
+            className={`rt-button-text ${info.isUnresolvedLoc ? 'rt-loc-text' : ''}`}
+            title={info.text || undefined}
+          >
+            {info.text}
+          </span>
         )}
       </div>
     );
@@ -912,6 +1260,8 @@ const CanvasNode = memo(function CanvasNode(props: CanvasNodeProps) {
       previewLocale
     );
     const align = attrs['Align']?.toLowerCase();
+    const vAlign = attrs['VAlign']?.toLowerCase();
+    const clipText = parseBool(attrs['ClipText']);
     const labelStyle: CSSProperties = { ...baseStyle };
     if (align === 'center') {
       labelStyle.textAlign = 'center';
@@ -919,6 +1269,16 @@ const CanvasNode = memo(function CanvasNode(props: CanvasNodeProps) {
     } else if (align === 'right') {
       labelStyle.textAlign = 'right';
       labelStyle.justifyContent = 'flex-end';
+    }
+    if (vAlign === 'top') {
+      labelStyle.alignItems = 'flex-start';
+    } else if (vAlign === 'bottom') {
+      labelStyle.alignItems = 'flex-end';
+    } else if (vAlign === 'center') {
+      labelStyle.alignItems = 'center';
+    }
+    if (clipText) {
+      labelStyle.overflow = 'hidden';
     }
 
     return (
@@ -928,8 +1288,8 @@ const CanvasNode = memo(function CanvasNode(props: CanvasNodeProps) {
         style={labelStyle}
         onClick={handleClick}
       >
-        <span className="rt-label-text">
-          {name === 'RichTextLabel' ? renderRichTextMarkup(info.text) : info.text}
+        <span className={`rt-label-text ${clipText ? 'rt-label-clip' : ''}`}>
+          {name === 'RichTextLabel' ? renderRichTextMarkup(info.text, staticColors) : info.text}
         </span>
       </div>
     );
@@ -950,7 +1310,7 @@ const CanvasNode = memo(function CanvasNode(props: CanvasNodeProps) {
         style={baseStyle}
         onClick={handleClick}
       >
-        {display}
+        <span className="rt-line-edit-text">{display}</span>
       </div>
     );
   }
@@ -962,9 +1322,10 @@ const CanvasNode = memo(function CanvasNode(props: CanvasNodeProps) {
     const sy = scaleVec?.[1] ?? 1;
     const stretch = (attrs['Stretch'] ?? 'Keep').toLowerCase();
 
-    if (isRsiPath && rsiMeta?.imageUrl) {
+    if (isRsiPath && (rsiTintedUrl || rsiMeta?.imageUrl) && rsiMeta) {
       const w = Math.round(rsiMeta.frameWidth * sx);
       const h = Math.round(rsiMeta.frameHeight * sy);
+      const frameUrl = rsiTintedUrl ?? rsiMeta.imageUrl!;
       const rsiStyle: CSSProperties = {
         ...baseStyle,
         width: baseStyle.width ?? `${w}px`,
@@ -984,7 +1345,7 @@ const CanvasNode = memo(function CanvasNode(props: CanvasNodeProps) {
             style={{
               width: `${w}px`,
               height: `${h}px`,
-              backgroundImage: `url("${rsiMeta.imageUrl}")`,
+              backgroundImage: `url("${frameUrl}")`,
               backgroundPosition: '0 0',
               backgroundRepeat: 'no-repeat',
               backgroundSize: scaleVec ? `${sx * 100}% ${sy * 100}%` : undefined,
@@ -1002,6 +1363,10 @@ const CanvasNode = memo(function CanvasNode(props: CanvasNodeProps) {
           minHeight: baseStyle.minHeight ?? '32px',
           backgroundImage: `url("${directTexUrl}")`,
           backgroundRepeat: 'repeat',
+          backgroundSize:
+            scaleVec && texNaturalSize
+              ? `${Math.round(texNaturalSize.w * sx)}px ${Math.round(texNaturalSize.h * sy)}px`
+              : undefined,
           imageRendering: 'pixelated',
         };
         return (
@@ -1025,7 +1390,7 @@ const CanvasNode = memo(function CanvasNode(props: CanvasNodeProps) {
             ? 'cover'
             : stretch === 'keepaspect' || stretch === 'keepaspectcentered'
               ? 'contain'
-              : 'fill';
+              : 'none';
 
       const objectPosition =
         stretch.includes('centered') || stretch === 'keepaspectcovered'
@@ -1090,6 +1455,14 @@ const CanvasNode = memo(function CanvasNode(props: CanvasNodeProps) {
     const max = parseNum(attrs['MaxValue']) ?? 100;
     const val = parseNum(attrs['Value']) ?? (min + max) / 2;
     const pct = max > min ? Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100)) : 50;
+    const fillCss: CSSProperties = gamePreview
+      ? styleBoxToCss(
+          matchedStyle?.foregroundStyleBox ?? null,
+          progressFgTexUrl,
+          staticColors,
+          effectiveModulateSelf
+        )
+      : {};
 
     return (
       <div
@@ -1098,7 +1471,7 @@ const CanvasNode = memo(function CanvasNode(props: CanvasNodeProps) {
         style={baseStyle}
         onClick={handleClick}
       >
-        <div className="rt-progress-fill" style={{ width: `${pct}%` }} />
+        <div className="rt-progress-fill" style={{ ...fillCss, width: `${pct}%` }} />
       </div>
     );
   }
@@ -1106,7 +1479,10 @@ const CanvasNode = memo(function CanvasNode(props: CanvasNodeProps) {
   // 13. Lines, Separators and Spacers (HLine, VLine, HSeparator, VSeparator, HighDivider, LowDivider, HSpacer, VSpacer)
   if (name === 'HLine' || name === 'HSeparator' || name === 'HighDivider' || name === 'LowDivider') {
     const thickness = parseNum(attrs['Thickness']) ?? (name === 'HighDivider' ? 2 : 1);
-    const lineColor = ss14ColorToCss(attrs['Color'], staticColors);
+    const lineColor = ss14ColorToCss(
+      multiplyColors(attrs['Color'], effectiveModulateSelf, staticColors),
+      staticColors
+    );
     const lineStyle: CSSProperties = {
       ...baseStyle,
       height: `${thickness}px`,
@@ -1125,7 +1501,10 @@ const CanvasNode = memo(function CanvasNode(props: CanvasNodeProps) {
 
   if (name === 'VLine' || name === 'VSeparator') {
     const thickness = parseNum(attrs['Thickness']) ?? 1;
-    const lineColor = ss14ColorToCss(attrs['Color'], staticColors);
+    const lineColor = ss14ColorToCss(
+      multiplyColors(attrs['Color'], effectiveModulateSelf, staticColors),
+      staticColors
+    );
     const lineStyle: CSSProperties = {
       ...baseStyle,
       width: `${thickness}px`,
@@ -1609,6 +1988,7 @@ export function XamlCanvas({
                 <CanvasNode
                   node={root}
                   parentNode={null}
+                  ancestorNodes={[]}
                   parentKind="other"
                   isRoot
                   isSelected={selectedPath === root.path}

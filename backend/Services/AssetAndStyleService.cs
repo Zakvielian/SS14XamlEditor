@@ -60,6 +60,80 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
         ["CornflowerBlue"] = "#6495EDFF",
         ["SteelBlue"] = "#4682B4FF",
         ["SlateGray"] = "#708090FF",
+        ["SlateGrey"] = "#708090FF",
+        ["DarkSlateGrey"] = "#2F4F4FFF",
+        ["LightSlateGray"] = "#778899FF",
+        ["LightSlateGrey"] = "#778899FF",
+        ["DimGray"] = "#696969FF",
+        ["DimGrey"] = "#696969FF",
+        ["DarkGrey"] = "#A9A9A9FF",
+        ["LightGrey"] = "#D3D3D3FF",
+        ["Gainsboro"] = "#DCDCDCFF",
+        ["WhiteSmoke"] = "#F5F5F5FF",
+        ["Snow"] = "#FFFAFAFF",
+        ["AliceBlue"] = "#F0F8FFFF",
+        ["Azure"] = "#F0FFFFFF",
+        ["GhostWhite"] = "#F8F8FFFF",
+        ["FloralWhite"] = "#FFFAF0FF",
+        ["Honeydew"] = "#F0FFF0FF",
+        ["MintCream"] = "#F5FFFAFF",
+        ["Navy"] = "#000080FF",
+        ["DarkBlue"] = "#00008BFF",
+        ["MediumBlue"] = "#0000CDFF",
+        ["RoyalBlue"] = "#4169E1FF",
+        ["MidnightBlue"] = "#191970FF",
+        ["DodgerBlue"] = "#1E90FFFF",
+        ["DeepSkyBlue"] = "#00BFFFFF",
+        ["SkyBlue"] = "#87CEEBFF",
+        ["LightBlue"] = "#ADD8E6FF",
+        ["PowderBlue"] = "#B0E0E6FF",
+        ["CadetBlue"] = "#5F9EA0FF",
+        ["LightSteelBlue"] = "#B0C4DEFF",
+        ["SlateBlue"] = "#6A5ACDFF",
+        ["DarkSlateBlue"] = "#483D8BFF",
+        ["BlueViolet"] = "#8A2BE2FF",
+        ["Indigo"] = "#4B0082FF",
+        ["DarkViolet"] = "#9400D3FF",
+        ["DarkMagenta"] = "#8B008BFF",
+        ["MediumPurple"] = "#9370DBFF",
+        ["Violet"] = "#EE82EEFF",
+        ["Plum"] = "#DDA0DDFF",
+        ["Orchid"] = "#DA70D6FF",
+        ["Lavender"] = "#E6E6FAFF",
+        ["DeepPink"] = "#FF1493FF",
+        ["HotPink"] = "#FF69B4FF",
+        ["IndianRed"] = "#CD5C5CFF",
+        ["LightCoral"] = "#F08080FF",
+        ["Salmon"] = "#FA8072FF",
+        ["Coral"] = "#FF7F50FF",
+        ["Tomato"] = "#FF6347FF",
+        ["OrangeRed"] = "#FF4500FF",
+        ["DarkOrange"] = "#FF8C00FF",
+        ["Maroon"] = "#800000FF",
+        ["DarkGreen"] = "#006400FF",
+        ["ForestGreen"] = "#228B22FF",
+        ["SeaGreen"] = "#2E8B57FF",
+        ["MediumSeaGreen"] = "#3CB371FF",
+        ["PaleGreen"] = "#98FB98FF",
+        ["LightGreen"] = "#90EE90FF",
+        ["SpringGreen"] = "#00FF7FFF",
+        ["Chartreuse"] = "#7FFF00FF",
+        ["YellowGreen"] = "#9ACD32FF",
+        ["Olive"] = "#808000FF",
+        ["Teal"] = "#008080FF",
+        ["DarkCyan"] = "#008B8BFF",
+        ["Turquoise"] = "#40E0D0FF",
+        ["LightYellow"] = "#FFFFE0FF",
+        ["Goldenrod"] = "#DAA520FF",
+        ["Khaki"] = "#F0E68CFF",
+        ["SaddleBrown"] = "#8B4513FF",
+        ["Sienna"] = "#A0522DFF",
+        ["Chocolate"] = "#D2691EFF",
+        ["Peru"] = "#CD853FFF",
+        ["SandyBrown"] = "#F4A460FF",
+        ["RosyBrown"] = "#BC8F8FFF",
+        ["BurlyWood"] = "#DEB887FF",
+        ["BlanchedAlmond"] = "#FFEBCDFF",
     };
 
     private static readonly Dictionary<string, string> KnownStylePropertyConstants = new(StringComparer.Ordinal)
@@ -126,7 +200,6 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
         ["StyleClassPositive"] = "Positive",
         ["StyleClassHighDivider"] = "HighDivider",
         ["StyleClassLowDivider"] = "LowDivider",
-        ["StyleClassPanelDark"] = "BackgroundPanel",
         ["StyleClassBackgroundPanel"] = "BackgroundPanel",
         ["StyleClassAngleRect"] = "AngleRect",
         ["StyleClassBorderedWindowPanel"] = "BorderedWindowPanel",
@@ -206,29 +279,58 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
         public string? ElementType;
         public List<string> Classes = [];
         public string? Identifier;
-        public string? Pseudo;
-        public string? ParentElementType;
-        public List<string> ParentClasses = [];
+        public List<string> Pseudos = [];
+        public List<StyleSelectorParentDto> Parents = [];
         public bool HasUnresolvedFilter;
+
+        public StyleSelectorParentDto ToParentDto() => new(
+            ElementType: ElementType,
+            Classes: Classes.Distinct(StringComparer.Ordinal).ToList(),
+            Identifier: Identifier,
+            Pseudos: Pseudos.Count > 0 ? Pseudos.Distinct(StringComparer.Ordinal).ToList() : null
+        );
     }
 
     private sealed class StyleFileParseResult
     {
         public required string SourceFile { get; init; }
         public string ThemeName { get; set; } = "Default";
+        public bool IsCustomControlInline { get; set; }
         public List<StyleRuleDto> Rules { get; } = [];
     }
 
+    private sealed record ParsedRuleProp(string Name, ExpressionSyntax ValueExpr);
+
     private sealed class EvalContext
     {
-        public Dictionary<string, string> Strings { get; } = new(StringComparer.Ordinal);
-        public Dictionary<string, string> Colors { get; } = new(StringComparer.Ordinal);
-        public Dictionary<string, float> Numbers { get; } = new(StringComparer.Ordinal);
-        public Dictionary<string, MutableStyleBox> StyleBoxes { get; } = new(StringComparer.Ordinal);
-        public Dictionary<string, ParsedFontRef> Fonts { get; } = new(StringComparer.Ordinal);
-        public Dictionary<string, string> Textures { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, string> Strings { get; private init; } = new(StringComparer.Ordinal);
+        public Dictionary<string, string> Colors { get; private init; } = new(StringComparer.Ordinal);
+        public Dictionary<string, float> Numbers { get; private init; } = new(StringComparer.Ordinal);
+        public Dictionary<string, MutableStyleBox> StyleBoxes { get; private init; } = new(StringComparer.Ordinal);
+        public Dictionary<string, ParsedFontRef> Fonts { get; private init; } = new(StringComparer.Ordinal);
+        public Dictionary<string, string> Textures { get; private init; } = new(StringComparer.Ordinal);
+        public Dictionary<string, List<ParsedRuleProp>> StylePropertyLists { get; private init; } = new(StringComparer.Ordinal);
         public Dictionary<string, string> FontFileLookup { get; init; } = new(StringComparer.OrdinalIgnoreCase);
         public Func<string, string?> NormalizeTexturePath { get; init; } = p => p;
+
+        public EvalContext CloneScope()
+        {
+            var copy = new EvalContext
+            {
+                Strings = new Dictionary<string, string>(Strings, StringComparer.Ordinal),
+                Colors = new Dictionary<string, string>(Colors, StringComparer.Ordinal),
+                Numbers = new Dictionary<string, float>(Numbers, StringComparer.Ordinal),
+                StyleBoxes = new Dictionary<string, MutableStyleBox>(StringComparer.Ordinal),
+                Fonts = new Dictionary<string, ParsedFontRef>(Fonts, StringComparer.Ordinal),
+                Textures = new Dictionary<string, string>(Textures, StringComparer.Ordinal),
+                StylePropertyLists = new Dictionary<string, List<ParsedRuleProp>>(StylePropertyLists, StringComparer.Ordinal),
+                FontFileLookup = FontFileLookup,
+                NormalizeTexturePath = NormalizeTexturePath,
+            };
+            foreach (var kv in StyleBoxes)
+                copy.StyleBoxes[kv.Key] = kv.Value.Clone();
+            return copy;
+        }
     }
 
     private sealed class MutableControlHint
@@ -534,10 +636,20 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
                 }
             }
 
-            if (assign.Left is MemberAccessExpressionSyntax ma && ma.Expression is IdentifierNameSyntax ctrlId)
+            if (assign.Left is MemberAccessExpressionSyntax ma)
             {
-                var ctrlName = ctrlId.Identifier.Text;
-                if (ctrlName.StartsWith('_') || !char.IsUpper(ctrlName[0]))
+                string? ctrlName = null;
+                if (ma.Expression is IdentifierNameSyntax ctrlId)
+                {
+                    ctrlName = ctrlId.Identifier.Text;
+                }
+                else if (ma.Expression is MemberAccessExpressionSyntax inner &&
+                         inner.Expression is ThisExpressionSyntax)
+                {
+                    ctrlName = inner.Name.Identifier.Text;
+                }
+
+                if (ctrlName == null || ctrlName.StartsWith('_') || !char.IsUpper(ctrlName[0]))
                     continue;
 
                 var propName = ma.Name.Identifier.Text;
@@ -580,7 +692,7 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
                     var hint = GetOrAddHint(ctrlName);
                     if (hint.FontColor == null)
                     {
-                        var col = TryEvalColor(assign.Right, localColors);
+                        var col = TryEvalColor(assign.Right, localColors, localNumbers, localStrings);
                         if (col != null) hint.FontColor = col;
                     }
                 }
@@ -589,7 +701,7 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
                     var hint = GetOrAddHint(ctrlName);
                     if (hint.ModulateSelf == null)
                     {
-                        var col = TryEvalColor(assign.Right, localColors);
+                        var col = TryEvalColor(assign.Right, localColors, localNumbers, localStrings);
                         if (col != null) hint.ModulateSelf = col;
                     }
                 }
@@ -834,28 +946,29 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
                         perLocale[langCode] = dict;
                     }
 
-                    var ftlFiles = Directory.EnumerateFiles(langDir, "*.ftl", SearchOption.AllDirectories).ToList();
+                    var ftlFiles = Directory.EnumerateFiles(langDir, "*.ftl", SearchOption.AllDirectories)
+                        .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+                        .ToList();
                     totalFiles += ftlFiles.Count;
 
-                    var localBag = new ConcurrentBag<List<(string Key, string Value)>>();
-                    Parallel.ForEach(
-                        ftlFiles,
+                    var parsedPerFile = new List<(string Key, string Value)>[ftlFiles.Count];
+                    Parallel.For(
+                        0,
+                        ftlFiles.Count,
                         new ParallelOptions { CancellationToken = token },
-                        file =>
+                        idx =>
                         {
                             try
                             {
-                                var entries = ParseFtlFile(file);
-                                if (entries.Count > 0)
-                                    localBag.Add(entries);
+                                parsedPerFile[idx] = ParseFtlFile(ftlFiles[idx]);
                             }
                             catch
                             {
-                                // Пропускаем битые .ftl файлы
+                                parsedPerFile[idx] = [];
                             }
                         });
 
-                    foreach (var batch in localBag)
+                    foreach (var batch in parsedPerFile)
                     {
                         foreach (var (k, v) in batch)
                             dict[k] = v;
@@ -1007,7 +1120,12 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
 
             var globalColors = new Dictionary<string, string>(StringComparer.Ordinal);
             var globalStrings = new Dictionary<string, string>(StringComparer.Ordinal);
+            var globalNumbers = new Dictionary<string, float>(StringComparer.Ordinal);
             var globalTextures = new Dictionary<string, string>(StringComparer.Ordinal);
+            var staticColorKeys = new HashSet<string>(StringComparer.Ordinal);
+            var staticStringKeys = new HashSet<string>(StringComparer.Ordinal);
+            var staticNumberKeys = new HashSet<string>(StringComparer.Ordinal);
+            var staticTextureKeys = new HashSet<string>(StringComparer.Ordinal);
             var parsedTrees = new List<(string RelativePath, CompilationUnitSyntax Root)>(csFiles.Count);
 
             foreach (var (fullPath, relPath) in csFiles)
@@ -1027,6 +1145,7 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
                     !text.Contains("SelectorElement", StringComparison.Ordinal) &&
                     !text.Contains("StyleBoxFlat", StringComparison.Ordinal) &&
                     !text.Contains("StyleBoxTexture", StringComparison.Ordinal) &&
+                    !text.Contains("StyleBoxEmpty", StringComparison.Ordinal) &&
                     !text.Contains("Stylesheet", StringComparison.Ordinal) &&
                     !text.Contains("Sheetlet", StringComparison.Ordinal) &&
                     !text.Contains("Color.FromHex", StringComparison.Ordinal) &&
@@ -1038,7 +1157,23 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
                 var tree = CSharpSyntaxTree.ParseText(text);
                 var cu = tree.GetCompilationUnitRoot(token);
                 parsedTrees.Add((relPath, cu));
-                CollectGlobalConstants(cu, globalColors, globalStrings, globalTextures);
+            }
+
+            // Несколько проходов для разрешения межфайловых ссылок на константы (цвета, строки, числа, текстуры)
+            for (var pass = 0; pass < 4; pass++)
+            {
+                token.ThrowIfCancellationRequested();
+                var prevCount = globalColors.Count + globalStrings.Count + globalNumbers.Count + globalTextures.Count;
+                foreach (var (_, cu) in parsedTrees)
+                {
+                    CollectGlobalConstants(
+                        cu,
+                        globalColors, globalStrings, globalNumbers, globalTextures,
+                        staticColorKeys, staticStringKeys, staticNumberKeys, staticTextureKeys);
+                }
+                var nextCount = globalColors.Count + globalStrings.Count + globalNumbers.Count + globalTextures.Count;
+                if (nextCount == prevCount)
+                    break;
             }
 
             token.ThrowIfCancellationRequested();
@@ -1067,11 +1202,14 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
             var staticFonts = new Dictionary<string, FontSpecDto>(StringComparer.Ordinal);
             foreach (var (_, cu) in parsedTrees)
             {
-                CollectStaticFonts(cu, globalStrings, fontFiles, RegisterFont, staticFonts);
+                CollectStaticFonts(cu, globalStrings, globalNumbers, fontFiles, RegisterFont, staticFonts);
             }
 
             string? NormalizeTexturePath(string raw)
             {
+                if (raw is "__white__" or "__transparent__")
+                    return raw;
+
                 var clean = raw.Trim().Replace('\\', '/');
                 if (string.IsNullOrWhiteSpace(clean))
                     return null;
@@ -1091,12 +1229,24 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
 
             var themeGroups = new Dictionary<string, List<StyleRuleDto>>(StringComparer.OrdinalIgnoreCase);
             var themeSources = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var customControlInlineRules = new List<StyleRuleDto>();
 
-            // Сначала разбираем базовые стили (StyleBase и т.п.), чтобы их StyleBox (BaseButton, BaseAngleRect...)
-            // и шрифты унаследовались производными темами (StyleNano, StyleSpace).
+            static bool IsBaseStyleFile(string relPath)
+            {
+                var name = Path.GetFileNameWithoutExtension(relPath);
+                return name.Equals("StyleBase", StringComparison.OrdinalIgnoreCase) ||
+                       name.Contains("BaseStyle", StringComparison.OrdinalIgnoreCase) ||
+                       name.Contains("CommonSheet", StringComparison.OrdinalIgnoreCase) ||
+                       relPath.Contains("/Sheetlets/Base/", StringComparison.OrdinalIgnoreCase) ||
+                       relPath.Contains("/Sheetlets/Common/", StringComparison.OrdinalIgnoreCase);
+            }
+
+            // Сначала разбираем базовые стили (StyleBase и т.п.), чтобы их классовые StyleBox и шрифты
+            // наследовались производными темами (StyleNano, StyleSpace).
             var orderedTrees = parsedTrees
-                .OrderBy(t => Path.GetFileNameWithoutExtension(t.RelativePath).Contains("Base", StringComparison.OrdinalIgnoreCase) ? 0
+                .OrderBy(t => IsBaseStyleFile(t.RelativePath) ? 0
                             : Path.GetFileNameWithoutExtension(t.RelativePath).Contains("Nano", StringComparison.OrdinalIgnoreCase) ? 1 : 2)
+                .ThenBy(t => t.RelativePath, StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
             var sharedBaseStyleBoxes = new Dictionary<string, MutableStyleBox>(StringComparer.Ordinal);
@@ -1116,23 +1266,27 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
                 foreach (var kv in KnownStylePropertyConstants) ctx.Strings[kv.Key] = kv.Value;
                 foreach (var kv in globalStrings) ctx.Strings[kv.Key] = kv.Value;
                 foreach (var kv in globalColors) ctx.Colors[kv.Key] = kv.Value;
+                foreach (var kv in globalNumbers) ctx.Numbers[kv.Key] = kv.Value;
                 foreach (var kv in globalTextures) ctx.Textures[kv.Key] = kv.Value;
                 foreach (var kv in sharedBaseTextures) ctx.Textures[kv.Key] = kv.Value;
                 foreach (var kv in staticFonts) ctx.Fonts[kv.Key] = new ParsedFontRef { Path = kv.Value.Path, Size = kv.Value.Size };
                 foreach (var kv in sharedBaseFonts) ctx.Fonts[kv.Key] = kv.Value;
                 foreach (var kv in sharedBaseStyleBoxes) ctx.StyleBoxes[kv.Key] = kv.Value.Clone();
 
-                var fileResult = ExtractStylesFromCompilationUnit(cu, relPath, ctx, RegisterFont);
-
-                if (Path.GetFileNameWithoutExtension(relPath).Contains("Base", StringComparison.OrdinalIgnoreCase))
-                {
-                    foreach (var kv in ctx.StyleBoxes) sharedBaseStyleBoxes[kv.Key] = kv.Value.Clone();
-                    foreach (var kv in ctx.Textures) sharedBaseTextures[kv.Key] = kv.Value;
-                    foreach (var kv in ctx.Fonts) sharedBaseFonts[kv.Key] = kv.Value;
-                }
+                var isBaseFile = IsBaseStyleFile(relPath);
+                var fileResult = ExtractStylesFromCompilationUnit(
+                    cu, relPath, ctx, RegisterFont,
+                    exportBaseMembers: isBaseFile,
+                    sharedBaseStyleBoxes, sharedBaseTextures, sharedBaseFonts);
 
                 if (fileResult.Rules.Count == 0)
                     continue;
+
+                if (fileResult.IsCustomControlInline)
+                {
+                    customControlInlineRules.AddRange(fileResult.Rules);
+                    continue;
+                }
 
                 var themeKey = NormalizeThemeGroupName(fileResult.ThemeName, relPath);
                 if (!themeGroups.TryGetValue(themeKey, out var list))
@@ -1156,21 +1310,25 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
                 "VScrollBar", "ItemList", "BaseWindow", "DefaultWindow", "FancyWindow", "Popup"
             };
 
-            var coreWindowClasses = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            {
-                "windowPanel", "windowHeader", "windowHeaderAlert", "windowTitle",
-                "windowCloseButton", "windowHelpButton", "WindowFooterText",
-                "BackgroundPanel", "BorderedWindowPanel", "button", "checkBox"
-            };
-
             static bool IsCoreBaseTheme(string key) =>
                 key.Contains("Base", StringComparison.OrdinalIgnoreCase) ||
                 key.Contains("Common", StringComparison.OrdinalIgnoreCase) ||
                 key.Contains("Robust", StringComparison.OrdinalIgnoreCase) ||
-                key.Equals("Default", StringComparison.OrdinalIgnoreCase);
+                key.Equals("Default", StringComparison.OrdinalIgnoreCase) ||
+                key.Equals("Sheetlets: System", StringComparison.OrdinalIgnoreCase);
 
             static bool IsNanoTheme(string key) =>
                 key.Contains("Nano", StringComparison.OrdinalIgnoreCase);
+
+            static bool IsSecondaryVariantTheme(string key) =>
+                key.Contains("Space", StringComparison.OrdinalIgnoreCase) ||
+                key.Contains("Plasma", StringComparison.OrdinalIgnoreCase) ||
+                key.Contains("Syndicate", StringComparison.OrdinalIgnoreCase) ||
+                key.Contains("Material", StringComparison.OrdinalIgnoreCase) ||
+                key.Contains("Retro", StringComparison.OrdinalIgnoreCase) ||
+                key.Contains("Classic", StringComparison.OrdinalIgnoreCase) ||
+                key.Contains("Old", StringComparison.OrdinalIgnoreCase) ||
+                key.Contains("Monochrome", StringComparison.OrdinalIgnoreCase);
 
             var hasNanoOrBase = themeGroups.Keys.Any(k => IsCoreBaseTheme(k) || IsNanoTheme(k));
 
@@ -1183,19 +1341,21 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
                 {
                     defaultNanoRules.AddRange(kv.Value);
                 }
-                else
+                else if (!IsSecondaryVariantTheme(kv.Key) &&
+                         themeSources.TryGetValue(kv.Key, out var src) &&
+                         src.Contains("Sheetlets/", StringComparison.OrdinalIgnoreCase) &&
+                         kv.Key.EndsWith("Sheetlet", StringComparison.OrdinalIgnoreCase))
                 {
-                    // For secondary/variant stylesheets, keep rules for custom controls/classes so they do not override base DefaultWindow/Button.
-                    foreach (var rule in kv.Value)
-                    {
-                        var isGenericElement = rule.ElementType == null || genericControlNames.Contains(rule.ElementType);
-                        var hasOnlyGenericClasses = rule.Classes.Count == 0 || rule.Classes.All(c => coreWindowClasses.Contains(c));
-                        if (!isGenericElement || !hasOnlyGenericClasses)
-                        {
-                            defaultNanoRules.Add(rule);
-                        }
-                    }
+                    // Standalone sheetlets directly under Sheetlets/*.cs belong to the primary stylesheet
+                    defaultNanoRules.AddRange(kv.Value);
                 }
+            }
+
+            // Custom control ctor inline overrides only apply to their own non-generic control types
+            foreach (var rule in customControlInlineRules)
+            {
+                if (rule.ElementType != null && !genericControlNames.Contains(rule.ElementType))
+                    defaultNanoRules.Add(rule);
             }
 
             if (defaultNanoRules.Count > 0)
@@ -1209,6 +1369,7 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
                              : kv.Key.Contains("Space", StringComparison.OrdinalIgnoreCase) ? 2 : 3)
                 .ThenBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
                 .SelectMany(kv => kv.Value)
+                .Concat(customControlInlineRules)
                 .ToList();
 
             var namedThemes = themeGroups
@@ -1371,65 +1532,152 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
         return result;
     }
 
+    private static ExpressionSyntax? GetPropertyValueExpr(PropertyDeclarationSyntax prop)
+    {
+        if (prop.Initializer?.Value != null)
+            return prop.Initializer.Value;
+        if (prop.ExpressionBody?.Expression != null)
+            return prop.ExpressionBody.Expression;
+        if (prop.AccessorList != null)
+        {
+            var getter = prop.AccessorList.Accessors.FirstOrDefault(a => a.IsKind(SyntaxKind.GetAccessorDeclaration));
+            if (getter?.ExpressionBody?.Expression != null)
+                return getter.ExpressionBody.Expression;
+            if (getter?.Body?.Statements.Count == 1 && getter.Body.Statements[0] is ReturnStatementSyntax ret)
+                return ret.Expression;
+        }
+        return null;
+    }
+
+    private static bool IsStaticOrReadOnly(SyntaxTokenList modifiers) =>
+        modifiers.Any(SyntaxKind.ConstKeyword) ||
+        modifiers.Any(SyntaxKind.StaticKeyword) ||
+        modifiers.Any(SyntaxKind.ReadOnlyKeyword);
+
+    private static void SetGlobalEntry(
+        Dictionary<string, string> dict,
+        HashSet<string> staticKeys,
+        string? ownerClass,
+        string name,
+        string value,
+        bool isStaticOrReadOnly)
+    {
+        if (ownerClass != null)
+            dict[$"{ownerClass}.{name}"] = value;
+
+        if (isStaticOrReadOnly)
+        {
+            dict[name] = value;
+            staticKeys.Add(name);
+        }
+        else if (!staticKeys.Contains(name))
+        {
+            dict.TryAdd(name, value);
+        }
+    }
+
     private static void CollectGlobalConstants(
         CompilationUnitSyntax root,
         Dictionary<string, string> colors,
         Dictionary<string, string> strings,
-        Dictionary<string, string> textures)
+        Dictionary<string, float> numbers,
+        Dictionary<string, string> textures,
+        HashSet<string> staticColorKeys,
+        HashSet<string> staticStringKeys,
+        HashSet<string> staticNumberKeys,
+        HashSet<string> staticTextureKeys)
     {
-        foreach (var field in root.DescendantNodes().OfType<FieldDeclarationSyntax>())
+        foreach (var typeDecl in root.DescendantNodes().OfType<TypeDeclarationSyntax>())
         {
-            var ownerClass = field.Ancestors().OfType<TypeDeclarationSyntax>().FirstOrDefault()?.Identifier.Text;
-            foreach (var v in field.Declaration.Variables)
-            {
-                if (v.Initializer == null) continue;
-                var name = v.Identifier.Text;
-                var expr = v.Initializer.Value;
+            var ownerClass = typeDecl.Identifier.Text;
 
-                var strVal = TryEvalSimpleString(expr, strings);
-                if (strVal != null)
+            foreach (var member in typeDecl.Members)
+            {
+                if (member is FieldDeclarationSyntax field)
                 {
-                    strings[name] = strVal;
-                    if (ownerClass != null) strings[$"{ownerClass}.{name}"] = strVal;
-                    if (strVal.Contains("/Textures/", StringComparison.OrdinalIgnoreCase) ||
-                        strVal.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+                    var isStrong = IsStaticOrReadOnly(field.Modifiers);
+                    foreach (var v in field.Declaration.Variables)
                     {
-                        textures[name] = strVal;
-                        if (ownerClass != null) textures[$"{ownerClass}.{name}"] = strVal;
+                        if (v.Initializer == null) continue;
+                        var name = v.Identifier.Text;
+                        var expr = v.Initializer.Value;
+
+                        var numVal = TryEvalFloat(expr, numbers);
+                        if (numVal.HasValue)
+                        {
+                            numbers[$"{ownerClass}.{name}"] = numVal.Value;
+                            if (isStrong)
+                            {
+                                numbers[name] = numVal.Value;
+                                staticNumberKeys.Add(name);
+                            }
+                            else if (!staticNumberKeys.Contains(name))
+                            {
+                                numbers.TryAdd(name, numVal.Value);
+                            }
+                            continue;
+                        }
+
+                        var strVal = TryEvalSimpleString(expr, strings);
+                        if (strVal != null)
+                        {
+                            SetGlobalEntry(strings, staticStringKeys, ownerClass, name, strVal, isStrong);
+                            if (strVal.Contains("/Textures/", StringComparison.OrdinalIgnoreCase) ||
+                                strVal.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+                            {
+                                SetGlobalEntry(textures, staticTextureKeys, ownerClass, name, strVal, isStrong);
+                            }
+                            continue;
+                        }
+
+                        var colVal = TryEvalColor(expr, colors, numbers, strings);
+                        if (colVal != null)
+                        {
+                            SetGlobalEntry(colors, staticColorKeys, ownerClass, name, colVal, isStrong);
+                        }
                     }
-                    continue;
                 }
-
-                var colVal = TryEvalColor(expr, colors);
-                if (colVal != null)
+                else if (member is PropertyDeclarationSyntax prop)
                 {
-                    colors[name] = colVal;
-                    if (ownerClass != null) colors[$"{ownerClass}.{name}"] = colVal;
-                }
-            }
-        }
+                    var expr = GetPropertyValueExpr(prop);
+                    if (expr == null) continue;
 
-        foreach (var prop in root.DescendantNodes().OfType<PropertyDeclarationSyntax>())
-        {
-            var expr = prop.Initializer?.Value ?? prop.ExpressionBody?.Expression;
-            if (expr == null) continue;
+                    var isStrong = IsStaticOrReadOnly(prop.Modifiers);
+                    var name = prop.Identifier.Text;
 
-            var ownerClass = prop.Ancestors().OfType<TypeDeclarationSyntax>().FirstOrDefault()?.Identifier.Text;
-            var name = prop.Identifier.Text;
+                    var colVal = TryEvalColor(expr, colors, numbers, strings);
+                    if (colVal != null)
+                    {
+                        SetGlobalEntry(colors, staticColorKeys, ownerClass, name, colVal, isStrong);
+                        continue;
+                    }
 
-            var colVal = TryEvalColor(expr, colors);
-            if (colVal != null)
-            {
-                colors[name] = colVal;
-                if (ownerClass != null) colors[$"{ownerClass}.{name}"] = colVal;
-            }
-            else
-            {
-                var strVal = TryEvalSimpleString(expr, strings);
-                if (strVal != null)
-                {
-                    strings[name] = strVal;
-                    if (ownerClass != null) strings[$"{ownerClass}.{name}"] = strVal;
+                    var strVal = TryEvalSimpleString(expr, strings);
+                    if (strVal != null)
+                    {
+                        SetGlobalEntry(strings, staticStringKeys, ownerClass, name, strVal, isStrong);
+                        if (strVal.Contains("/Textures/", StringComparison.OrdinalIgnoreCase) ||
+                            strVal.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+                        {
+                            SetGlobalEntry(textures, staticTextureKeys, ownerClass, name, strVal, isStrong);
+                        }
+                        continue;
+                    }
+
+                    var numVal = TryEvalFloat(expr, numbers);
+                    if (numVal.HasValue)
+                    {
+                        numbers[$"{ownerClass}.{name}"] = numVal.Value;
+                        if (isStrong)
+                        {
+                            numbers[name] = numVal.Value;
+                            staticNumberKeys.Add(name);
+                        }
+                        else if (!staticNumberKeys.Contains(name))
+                        {
+                            numbers.TryAdd(name, numVal.Value);
+                        }
+                    }
                 }
             }
         }
@@ -1438,6 +1686,7 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
     private static void CollectStaticFonts(
         CompilationUnitSyntax root,
         Dictionary<string, string> globalStrings,
+        Dictionary<string, float> globalNumbers,
         Dictionary<string, string> fontFiles,
         Func<string, int, FontSpecDto> registerFont,
         Dictionary<string, FontSpecDto> staticFonts)
@@ -1446,6 +1695,7 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
 
         var tempCtx = new EvalContext { FontFileLookup = fontFiles };
         foreach (var kv in globalStrings) tempCtx.Strings[kv.Key] = kv.Value;
+        foreach (var kv in globalNumbers) tempCtx.Numbers[kv.Key] = kv.Value;
 
         foreach (var method in root.DescendantNodes().OfType<MethodDeclarationSyntax>())
         {
@@ -1504,10 +1754,15 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
     private static StyleFileParseResult ExtractStylesFromCompilationUnit(
         CompilationUnitSyntax root,
         string relPath,
-        EvalContext ctx,
-        Func<string, int, FontSpecDto> registerFont)
+        EvalContext fileCtx,
+        Func<string, int, FontSpecDto> registerFont,
+        bool exportBaseMembers,
+        Dictionary<string, MutableStyleBox> sharedBaseStyleBoxes,
+        Dictionary<string, string> sharedBaseTextures,
+        Dictionary<string, ParsedFontRef> sharedBaseFonts)
     {
         var classes = root.DescendantNodes().OfType<ClassDeclarationSyntax>().ToList();
+        var fileStem = Path.GetFileNameWithoutExtension(relPath);
         var primaryClass = classes.FirstOrDefault(c =>
             c.BaseList?.Types.Any(bt =>
             {
@@ -1515,79 +1770,285 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
                 return tName.Contains("Style", StringComparison.Ordinal) ||
                        tName.Contains("Sheet", StringComparison.Ordinal) ||
                        tName.Contains("Theme", StringComparison.Ordinal);
-            }) == true) ?? classes.FirstOrDefault();
+            }) == true)
+            ?? classes.FirstOrDefault(c => c.Identifier.Text.Equals(fileStem, StringComparison.OrdinalIgnoreCase))
+            ?? classes.FirstOrDefault(c =>
+                c.Identifier.Text.Contains("Style", StringComparison.OrdinalIgnoreCase) ||
+                c.Identifier.Text.Contains("Sheet", StringComparison.OrdinalIgnoreCase) ||
+                c.Identifier.Text.Contains("Theme", StringComparison.OrdinalIgnoreCase))
+            ?? classes.FirstOrDefault();
 
         var result = new StyleFileParseResult
         {
             SourceFile = relPath,
-            ThemeName = primaryClass?.Identifier.Text ?? Path.GetFileNameWithoutExtension(relPath)
+            ThemeName = primaryClass?.Identifier.Text ?? fileStem
         };
 
-        // 1. Локальные переменные, поля и мутации StyleBox
-        foreach (var node in root.DescendantNodes())
-        {
-            switch (node)
-            {
-                case VariableDeclaratorSyntax v when v.Initializer != null:
-                    EvaluateAssignmentToSymbol(v.Identifier.Text, v.Initializer.Value, ctx);
-                    break;
-
-                case AssignmentExpressionSyntax assign:
-                    ProcessAssignmentStatement(assign, ctx);
-                    break;
-
-                case InvocationExpressionSyntax inv:
-                    ProcessStyleBoxMutationCall(inv, ctx);
-                    break;
-            }
-        }
-
-        // 2. Извлекаем правила StyleRule
         var handledNodes = new HashSet<SyntaxNode>();
 
-        // 2a. new StyleRule(selector, props)
-        foreach (var objCreate in root.DescendantNodes().OfType<BaseObjectCreationExpressionSyntax>())
+        foreach (var cls in classes)
         {
-            var typeText = objCreate is ObjectCreationExpressionSyntax oc ? oc.Type.ToString() : string.Empty;
-            if (!typeText.EndsWith("StyleRule", StringComparison.Ordinal))
-                continue;
-
-            var args = objCreate.ArgumentList?.Arguments;
-            if (args == null || args.Value.Count < 2)
-                continue;
-
-            var sel = ParseSelectorExpression(args.Value[0].Expression, ctx);
-            var rule = BuildRuleFromPropertiesExpr(sel, args.Value[1].Expression, relPath, ctx, registerFont);
-            if (rule != null)
+            var className = cls.Identifier.Text;
+            var classCtx = fileCtx.CloneScope();
+            var classMemberNames = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var member in cls.Members)
             {
-                result.Rules.Add(rule);
-                handledNodes.Add(objCreate);
+                if (member is FieldDeclarationSyntax f)
+                {
+                    foreach (var v in f.Declaration.Variables)
+                        classMemberNames.Add(v.Identifier.Text);
+                }
+                else if (member is PropertyDeclarationSyntax p)
+                {
+                    classMemberNames.Add(p.Identifier.Text);
+                }
+            }
+
+            // 1. Evaluate class-level fields and properties (fixed-point, no descent into methods/initializers)
+            for (var pass = 0; pass < 3; pass++)
+            {
+                foreach (var member in cls.Members)
+                {
+                    if (member is FieldDeclarationSyntax field)
+                    {
+                        foreach (var v in field.Declaration.Variables)
+                        {
+                            if (v.Initializer == null) continue;
+                            EvaluateAssignmentToSymbol(v.Identifier.Text, v.Initializer.Value, classCtx, className,
+                                exportBaseMembers ? (sharedBaseStyleBoxes, sharedBaseTextures, sharedBaseFonts) : null);
+                        }
+                    }
+                    else if (member is PropertyDeclarationSyntax prop)
+                    {
+                        var expr = GetPropertyValueExpr(prop);
+                        if (expr != null)
+                        {
+                            EvaluateAssignmentToSymbol(prop.Identifier.Text, expr, classCtx, className,
+                                exportBaseMembers ? (sharedBaseStyleBoxes, sharedBaseTextures, sharedBaseFonts) : null);
+                        }
+                    }
+                }
+            }
+
+            // 2. Walk member bodies sequentially in isolated per-member scopes
+            var baseExport = exportBaseMembers
+                ? (className, classMemberNames, sharedBaseStyleBoxes, sharedBaseTextures, sharedBaseFonts)
+                : ((string, HashSet<string>, Dictionary<string, MutableStyleBox>, Dictionary<string, string>, Dictionary<string, ParsedFontRef>)?)null;
+            foreach (var member in cls.Members)
+            {
+                switch (member)
+                {
+                    case ConstructorDeclarationSyntax ctor:
+                    {
+                        var scope = classCtx.CloneScope();
+                        if (ctor.Body != null)
+                            WalkNodeSequential(ctor.Body, scope, relPath, registerFont, handledNodes, result.Rules, baseExport);
+                        else if (ctor.ExpressionBody != null)
+                            WalkNodeSequential(ctor.ExpressionBody.Expression, scope, relPath, registerFont, handledNodes, result.Rules, null);
+                        break;
+                    }
+
+                    case MethodDeclarationSyntax method:
+                    {
+                        var scope = classCtx.CloneScope();
+                        if (method.Body != null)
+                            WalkNodeSequential(method.Body, scope, relPath, registerFont, handledNodes, result.Rules, null);
+                        else if (method.ExpressionBody != null)
+                            WalkNodeSequential(method.ExpressionBody.Expression, scope, relPath, registerFont, handledNodes, result.Rules, null);
+                        break;
+                    }
+
+                    case PropertyDeclarationSyntax prop:
+                    {
+                        var scope = classCtx.CloneScope();
+                        if (prop.Initializer != null)
+                            WalkNodeSequential(prop.Initializer.Value, scope, relPath, registerFont, handledNodes, result.Rules, null);
+                        if (prop.ExpressionBody != null)
+                            WalkNodeSequential(prop.ExpressionBody.Expression, scope, relPath, registerFont, handledNodes, result.Rules, null);
+                        if (prop.AccessorList != null)
+                        {
+                            foreach (var acc in prop.AccessorList.Accessors)
+                            {
+                                var accScope = scope.CloneScope();
+                                if (acc.Body != null)
+                                    WalkNodeSequential(acc.Body, accScope, relPath, registerFont, handledNodes, result.Rules, null);
+                                else if (acc.ExpressionBody != null)
+                                    WalkNodeSequential(acc.ExpressionBody.Expression, accScope, relPath, registerFont, handledNodes, result.Rules, null);
+                            }
+                        }
+                        break;
+                    }
+
+                    case FieldDeclarationSyntax field:
+                    {
+                        foreach (var v in field.Declaration.Variables)
+                        {
+                            if (v.Initializer == null) continue;
+                            var scope = classCtx.CloneScope();
+                            WalkNodeSequential(v.Initializer.Value, scope, relPath, registerFont, handledNodes, result.Rules, null);
+                        }
+                        break;
+                    }
+                }
             }
         }
 
-        // 2b. Fluent-цепочки Element<T>() / E<T>() / Element(typeof(T)) / Element().Class(...)
-        foreach (var inv in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
-        {
-            if (inv.Parent is MemberAccessExpressionSyntax && inv.Parent.Parent is InvocationExpressionSyntax)
-                continue;
-
-            if (handledNodes.Contains(inv))
-                continue;
-
-            var rule = TryParseFluentStyleRule(inv, relPath, ctx, registerFont);
-            if (rule != null)
-            {
-                result.Rules.Add(rule);
-            }
-        }
-
-        // 2c. Synthetic rules for custom controls setting StyleBoxOverride / PanelOverride / FontColorOverride in ctor
+        // 3. Synthetic rules for custom controls setting StyleBoxOverride / PanelOverride / FontColorOverride on themselves in ctor
         if (result.Rules.Count == 0 && primaryClass != null)
         {
-            ExtractCustomControlInlineRules(primaryClass, relPath, ctx, registerFont, result.Rules);
+            ExtractCustomControlInlineRules(primaryClass, relPath, fileCtx, registerFont, result.Rules);
+            if (result.Rules.Count > 0)
+                result.IsCustomControlInline = true;
         }
 
         return result;
+    }
+
+    private static bool IsInsideHandledNode(SyntaxNode node, HashSet<SyntaxNode> handledNodes)
+    {
+        for (var curr = node.Parent; curr != null; curr = curr.Parent)
+        {
+            if (handledNodes.Contains(curr))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool LooksLikeStyleRuleImplicitArgs(SeparatedSyntaxList<ArgumentSyntax> args)
+    {
+        if (args.Count < 2) return false;
+        var a0 = args[0].Expression;
+        var a1 = args[1].Expression;
+
+        var selLooksValid =
+            a0 is ObjectCreationExpressionSyntax oc0 &&
+            (oc0.Type.ToString().EndsWith("SelectorElement", StringComparison.Ordinal) ||
+             oc0.Type.ToString().EndsWith("SelectorChild", StringComparison.Ordinal));
+
+        if (!selLooksValid && a0 is InvocationExpressionSyntax inv0)
+        {
+            var chain = UnwindFluentChain(inv0);
+            var rootName = chain.Count > 0 ? GetMethodShortName(chain[0].Expression) : string.Empty;
+            selLooksValid = rootName is "Element" or "E" or "Child";
+        }
+
+        if (!selLooksValid) return false;
+
+        return a1 is ArrayCreationExpressionSyntax
+            or ImplicitArrayCreationExpressionSyntax
+            or CollectionExpressionSyntax
+            or IdentifierNameSyntax
+            or ObjectCreationExpressionSyntax;
+    }
+
+    private static void WalkNodeSequential(
+        SyntaxNode node,
+        EvalContext ctx,
+        string relPath,
+        Func<string, int, FontSpecDto> registerFont,
+        HashSet<SyntaxNode> handledNodes,
+        List<StyleRuleDto> output,
+        (string ClassName, HashSet<string> MemberNames, Dictionary<string, MutableStyleBox> Boxes, Dictionary<string, string> Texs, Dictionary<string, ParsedFontRef> Fonts)? exportTarget)
+    {
+        if (handledNodes.Contains(node) || IsInsideHandledNode(node, handledNodes))
+            return;
+
+        // Child blocks get an isolated scope so sibling blocks do not leak local variables
+        if (node is BlockSyntax block)
+        {
+            var blockCtx = ctx.CloneScope();
+            foreach (var stmt in block.Statements)
+            {
+                WalkNodeSequential(stmt, blockCtx, relPath, registerFont, handledNodes, output, exportTarget);
+            }
+            return;
+        }
+
+        if (node is VariableDeclaratorSyntax v && v.Initializer != null)
+        {
+            // First scan initializer for StyleRule expressions before evaluating variable assignment
+            WalkNodeSequential(v.Initializer.Value, ctx, relPath, registerFont, handledNodes, output, null);
+            EvaluateAssignmentToSymbol(v.Identifier.Text, v.Initializer.Value, ctx, null, null);
+            return;
+        }
+
+        if (node is AssignmentExpressionSyntax assign)
+        {
+            // Skip object-initializer assignments (e.g. new StyleBoxFlat { BackgroundColor = ... })
+            if (assign.Parent is InitializerExpressionSyntax)
+                return;
+
+            WalkNodeSequential(assign.Right, ctx, relPath, registerFont, handledNodes, output, null);
+            ProcessAssignmentStatement(assign, ctx, exportTarget);
+            return;
+        }
+
+        if (node is BaseObjectCreationExpressionSyntax objCreate)
+        {
+            var isExplicitRule = objCreate is ObjectCreationExpressionSyntax oc &&
+                                 oc.Type.ToString().EndsWith("StyleRule", StringComparison.Ordinal);
+            var isImplicitRule = objCreate is ImplicitObjectCreationExpressionSyntax &&
+                                 objCreate.ArgumentList != null &&
+                                 LooksLikeStyleRuleImplicitArgs(objCreate.ArgumentList.Arguments);
+
+            if ((isExplicitRule || isImplicitRule) && objCreate.ArgumentList is { Arguments.Count: >= 2 } argList)
+            {
+                var selExpr = argList.Arguments[0].Expression;
+                var propsExpr = argList.Arguments[1].Expression;
+                foreach (var a in argList.Arguments)
+                {
+                    var name = a.NameColon?.Name.Identifier.Text;
+                    if (string.Equals(name, "selector", StringComparison.OrdinalIgnoreCase)) selExpr = a.Expression;
+                    else if (string.Equals(name, "properties", StringComparison.OrdinalIgnoreCase)) propsExpr = a.Expression;
+                }
+
+                var sel = ParseSelectorExpression(selExpr, ctx);
+                var rule = BuildRuleFromPropertiesExpr(sel, propsExpr, relPath, ctx, registerFont);
+                if (rule != null)
+                {
+                    output.Add(rule);
+                    handledNodes.Add(objCreate);
+                    return;
+                }
+            }
+
+            // Do not recurse into StyleBox/Color/etc. object initializers as assignment statements
+            if (objCreate is ObjectCreationExpressionSyntax ocOther)
+            {
+                var t = ocOther.Type.ToString();
+                if (t.EndsWith("StyleBoxFlat", StringComparison.Ordinal) ||
+                    t.EndsWith("StyleBoxTexture", StringComparison.Ordinal) ||
+                    t.EndsWith("StyleBoxEmpty", StringComparison.Ordinal) ||
+                    t.EndsWith("Color", StringComparison.Ordinal) ||
+                    t.EndsWith("Thickness", StringComparison.Ordinal))
+                {
+                    return;
+                }
+            }
+        }
+
+        if (node is InvocationExpressionSyntax inv)
+        {
+            var isOutermostChain = !(inv.Parent is MemberAccessExpressionSyntax && inv.Parent.Parent is InvocationExpressionSyntax);
+            if (isOutermostChain)
+            {
+                var rule = TryParseFluentStyleRule(inv, relPath, ctx, registerFont);
+                if (rule != null)
+                {
+                    output.Add(rule);
+                    handledNodes.Add(inv);
+                    return;
+                }
+            }
+
+            if (ProcessStyleBoxMutationCall(inv, ctx, exportTarget))
+                return;
+        }
+
+        foreach (var child in node.ChildNodes())
+        {
+            WalkNodeSequential(child, ctx, relPath, registerFont, handledNodes, output, exportTarget);
+        }
     }
 
     private static void ExtractCustomControlInlineRules(
@@ -1604,12 +2065,19 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
 
         foreach (var assign in cls.DescendantNodes().OfType<AssignmentExpressionSyntax>())
         {
+            // Ignore object-initializer assignments and assignments targeting child controls (e.g. ChildLabel.FontColorOverride = ...)
+            if (assign.Parent is InitializerExpressionSyntax)
+                continue;
+
             var leftName = assign.Left switch
             {
                 IdentifierNameSyntax id => id.Identifier.Text,
-                MemberAccessExpressionSyntax ma => ma.Name.Identifier.Text,
+                MemberAccessExpressionSyntax ma when ma.Expression is ThisExpressionSyntax => ma.Name.Identifier.Text,
                 _ => null
             };
+
+            if (leftName == null)
+                continue;
 
             if (leftName is "StyleBoxOverride" or "PanelOverride" && box == null)
             {
@@ -1617,7 +2085,7 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
             }
             else if (leftName == "FontColorOverride" && fontColor == null)
             {
-                fontColor = TryEvalColor(assign.Right, ctx.Colors);
+                fontColor = TryEvalColor(assign.Right, ctx.Colors, ctx.Numbers, ctx.Strings);
             }
             else if (leftName is "FontOverride" or "TitleFont" && fontSpec == null)
             {
@@ -1643,16 +2111,28 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
         }
     }
 
-    private static void EvaluateAssignmentToSymbol(string name, ExpressionSyntax expr, EvalContext ctx)
+    private static void EvaluateAssignmentToSymbol(
+        string name,
+        ExpressionSyntax expr,
+        EvalContext ctx,
+        string? ownerClass,
+        (Dictionary<string, MutableStyleBox> Boxes, Dictionary<string, string> Texs, Dictionary<string, ParsedFontRef> Fonts)? exportBase)
     {
         var strVal = TryEvalSimpleString(expr, ctx.Strings);
         if (strVal != null)
         {
             ctx.Strings[name] = strVal;
+            if (ownerClass != null) ctx.Strings[$"{ownerClass}.{name}"] = strVal;
             if (strVal.Contains("/Textures/", StringComparison.OrdinalIgnoreCase) ||
                 strVal.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
             {
                 ctx.Textures[name] = strVal;
+                if (ownerClass != null) ctx.Textures[$"{ownerClass}.{name}"] = strVal;
+                if (exportBase.HasValue)
+                {
+                    exportBase.Value.Texs[name] = strVal;
+                    if (ownerClass != null) exportBase.Value.Texs[$"{ownerClass}.{name}"] = strVal;
+                }
             }
             return;
         }
@@ -1661,13 +2141,15 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
         if (numVal.HasValue)
         {
             ctx.Numbers[name] = numVal.Value;
+            if (ownerClass != null) ctx.Numbers[$"{ownerClass}.{name}"] = numVal.Value;
             return;
         }
 
-        var colVal = TryEvalColor(expr, ctx.Colors);
+        var colVal = TryEvalColor(expr, ctx.Colors, ctx.Numbers, ctx.Strings);
         if (colVal != null)
         {
             ctx.Colors[name] = colVal;
+            if (ownerClass != null) ctx.Colors[$"{ownerClass}.{name}"] = colVal;
             return;
         }
 
@@ -1675,6 +2157,12 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
         if (texVal != null)
         {
             ctx.Textures[name] = texVal;
+            if (ownerClass != null) ctx.Textures[$"{ownerClass}.{name}"] = texVal;
+            if (exportBase.HasValue)
+            {
+                exportBase.Value.Texs[name] = texVal;
+                if (ownerClass != null) exportBase.Value.Texs[$"{ownerClass}.{name}"] = texVal;
+            }
             return;
         }
 
@@ -1682,6 +2170,12 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
         if (fontVal != null)
         {
             ctx.Fonts[name] = fontVal;
+            if (ownerClass != null) ctx.Fonts[$"{ownerClass}.{name}"] = fontVal;
+            if (exportBase.HasValue)
+            {
+                exportBase.Value.Fonts[name] = fontVal;
+                if (ownerClass != null) exportBase.Value.Fonts[$"{ownerClass}.{name}"] = fontVal;
+            }
             return;
         }
 
@@ -1689,59 +2183,135 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
         if (boxVal != null)
         {
             ctx.StyleBoxes[name] = boxVal;
+            if (ownerClass != null) ctx.StyleBoxes[$"{ownerClass}.{name}"] = boxVal.Clone();
+            if (exportBase.HasValue)
+            {
+                exportBase.Value.Boxes[name] = boxVal.Clone();
+                if (ownerClass != null) exportBase.Value.Boxes[$"{ownerClass}.{name}"] = boxVal.Clone();
+            }
+            return;
+        }
+
+        var propList = TryExtractStylePropertyList(expr, ctx);
+        if (propList != null && propList.Count > 0)
+        {
+            ctx.StylePropertyLists[name] = propList;
         }
     }
 
-    private static void ProcessAssignmentStatement(AssignmentExpressionSyntax assign, EvalContext ctx)
+    private static List<ParsedRuleProp>? TryExtractStylePropertyList(ExpressionSyntax expr, EvalContext ctx)
     {
-        if (assign.Left is MemberAccessExpressionSyntax ma && ma.Expression is IdentifierNameSyntax id)
+        if (expr is not (ArrayCreationExpressionSyntax or ImplicitArrayCreationExpressionSyntax or CollectionExpressionSyntax or ObjectCreationExpressionSyntax))
+            return null;
+
+        var list = new List<ParsedRuleProp>();
+        foreach (var creation in expr.DescendantNodes().OfType<BaseObjectCreationExpressionSyntax>())
         {
-            if (ctx.StyleBoxes.TryGetValue(id.Identifier.Text, out var box))
+            if (creation is ObjectCreationExpressionSyntax oc &&
+                oc.Type.ToString().EndsWith("StyleProperty", StringComparison.Ordinal) == false)
+            {
+                continue;
+            }
+
+            var args = creation.ArgumentList?.Arguments;
+            if (args == null || args.Value.Count < 2)
+                continue;
+
+            var propName = TryEvalSimpleString(args.Value[0].Expression, ctx.Strings);
+            if (propName != null)
+                list.Add(new ParsedRuleProp(propName, args.Value[1].Expression));
+        }
+
+        return list.Count > 0 ? list : null;
+    }
+
+    private static void ProcessAssignmentStatement(
+        AssignmentExpressionSyntax assign,
+        EvalContext ctx,
+        (string ClassName, HashSet<string> MemberNames, Dictionary<string, MutableStyleBox> Boxes, Dictionary<string, string> Texs, Dictionary<string, ParsedFontRef> Fonts)? exportTarget)
+    {
+        if (assign.Left is MemberAccessExpressionSyntax ma)
+        {
+            var idName = ma.Expression switch
+            {
+                IdentifierNameSyntax id => id.Identifier.Text,
+                MemberAccessExpressionSyntax inner when inner.Expression is ThisExpressionSyntax => inner.Name.Identifier.Text,
+                _ => null
+            };
+            if (idName != null && ctx.StyleBoxes.TryGetValue(idName, out var box))
             {
                 ApplyStyleBoxProperty(box, ma.Name.Identifier.Text, assign.Right, ctx);
+                if (exportTarget.HasValue && exportTarget.Value.MemberNames.Contains(idName))
+                {
+                    exportTarget.Value.Boxes[idName] = box.Clone();
+                    exportTarget.Value.Boxes[$"{exportTarget.Value.ClassName}.{idName}"] = box.Clone();
+                }
                 return;
             }
         }
 
         if (assign.Left is IdentifierNameSyntax leftId)
         {
-            EvaluateAssignmentToSymbol(leftId.Identifier.Text, assign.Right, ctx);
+            var shouldExport = exportTarget.HasValue && exportTarget.Value.MemberNames.Contains(leftId.Identifier.Text);
+            EvaluateAssignmentToSymbol(
+                leftId.Identifier.Text, assign.Right, ctx,
+                shouldExport ? exportTarget!.Value.ClassName : null,
+                shouldExport ? (exportTarget!.Value.Boxes, exportTarget.Value.Texs, exportTarget.Value.Fonts) : null);
         }
     }
 
-    private static void ProcessStyleBoxMutationCall(InvocationExpressionSyntax inv, EvalContext ctx)
+    private static bool ProcessStyleBoxMutationCall(
+        InvocationExpressionSyntax inv,
+        EvalContext ctx,
+        (string ClassName, HashSet<string> MemberNames, Dictionary<string, MutableStyleBox> Boxes, Dictionary<string, string> Texs, Dictionary<string, ParsedFontRef> Fonts)? exportTarget)
     {
         if (inv.Expression is not MemberAccessExpressionSyntax ma)
-            return;
+            return false;
 
-        if (ma.Expression is not IdentifierNameSyntax id)
-            return;
+        var idName = ma.Expression switch
+        {
+            IdentifierNameSyntax id => id.Identifier.Text,
+            MemberAccessExpressionSyntax inner when inner.Expression is ThisExpressionSyntax => inner.Name.Identifier.Text,
+            _ => null
+        };
+        if (idName == null)
+            return false;
 
-        if (!ctx.StyleBoxes.TryGetValue(id.Identifier.Text, out var box))
-            return;
+        if (!ctx.StyleBoxes.TryGetValue(idName, out var box))
+            return false;
 
         var method = ma.Name.Identifier.Text;
         var args = inv.ArgumentList.Arguments;
         if (args.Count < 2)
-            return;
+            return false;
 
         var marginMask = args[0].Expression.ToString();
         var value = TryEvalFloat(args[1].Expression, ctx.Numbers);
         if (!value.HasValue)
-            return;
+            return false;
 
+        var mutated = false;
         if (method == "SetPatchMargin")
         {
             ApplyMarginMask(marginMask, value.Value,
                 v => box.PatchTop = v, v => box.PatchRight = v,
                 v => box.PatchBottom = v, v => box.PatchLeft = v);
+            mutated = true;
         }
         else if (method == "SetContentMarginOverride")
         {
             ApplyMarginMask(marginMask, value.Value,
                 v => box.PaddingTop = v, v => box.PaddingRight = v,
                 v => box.PaddingBottom = v, v => box.PaddingLeft = v);
+            mutated = true;
         }
+
+        if (mutated && exportTarget.HasValue && exportTarget.Value.MemberNames.Contains(idName))
+        {
+            exportTarget.Value.Boxes[idName] = box.Clone();
+            exportTarget.Value.Boxes[$"{exportTarget.Value.ClassName}.{idName}"] = box.Clone();
+        }
+        return mutated;
     }
 
     private static StyleRuleDto? TryParseFluentStyleRule(
@@ -1761,7 +2331,10 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
 
         var sel = new SelectorBuilder();
         MutableStyleBox? styleBox = null;
+        MutableStyleBox? inactiveStyleBox = null;
+        MutableStyleBox? foregroundStyleBox = null;
         string? fontColor = null;
+        string? inactiveFontColor = null;
         string? modulateSelf = null;
         FontSpecDto? fontSpec = null;
         string? texturePath = null;
@@ -1810,11 +2383,11 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
                     break;
 
                 case "Pseudo":
-                    if (args.Count > 0)
+                    foreach (var arg in args)
                     {
-                        var ps = TryEvalSimpleString(args[0].Expression, ctx.Strings);
+                        var ps = TryEvalSimpleString(arg.Expression, ctx.Strings);
                         if (!string.IsNullOrWhiteSpace(ps))
-                            sel.Pseudo = ps;
+                            sel.Pseudos.Add(ps);
                         else
                             sel.HasUnresolvedFilter = true;
                     }
@@ -1824,19 +2397,21 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
                     if (args.Count > 0)
                     {
                         var pSel = ParseSelectorExpression(args[0].Expression, ctx);
-                        sel.ParentElementType = pSel.ElementType;
-                        sel.ParentClasses = pSel.Classes;
+                        sel.Parents.Insert(0, pSel.ToParentDto());
+                        if (pSel.Parents.Count > 0)
+                            sel.Parents.InsertRange(1, pSel.Parents);
                         if (pSel.HasUnresolvedFilter) sel.HasUnresolvedFilter = true;
                     }
                     break;
 
                 case "ParentOf" or "Child":
-                    if (sel.ElementType != null || sel.Classes.Count > 0)
+                    if (sel.ElementType != null || sel.Classes.Count > 0 || sel.Identifier != null || sel.Pseudos.Count > 0)
                     {
-                        sel.ParentElementType = sel.ElementType;
-                        sel.ParentClasses = [.. sel.Classes];
+                        sel.Parents.Insert(0, sel.ToParentDto());
                         sel.ElementType = null;
                         sel.Classes = [];
+                        sel.Identifier = null;
+                        sel.Pseudos = [];
                     }
                     if (genericArg != null)
                     {
@@ -1848,7 +2423,9 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
                         sel.ElementType = childSel.ElementType ?? sel.ElementType;
                         sel.Classes.AddRange(childSel.Classes);
                         sel.Identifier = childSel.Identifier ?? sel.Identifier;
-                        sel.Pseudo = childSel.Pseudo ?? sel.Pseudo;
+                        sel.Pseudos.AddRange(childSel.Pseudos);
+                        if (childSel.Parents.Count > 0)
+                            sel.Parents.InsertRange(0, childSel.Parents);
                         if (childSel.HasUnresolvedFilter) sel.HasUnresolvedFilter = true;
                     }
                     break;
@@ -1860,7 +2437,9 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
                         if (propName != null)
                         {
                             ApplyRuleProperty(propName, args[1].Expression, ctx, registerFont,
-                                ref styleBox, ref fontColor, ref modulateSelf, ref fontSpec, ref texturePath, ref hasAnyProp);
+                                ref styleBox, ref inactiveStyleBox, ref foregroundStyleBox,
+                                ref fontColor, ref inactiveFontColor, ref modulateSelf,
+                                ref fontSpec, ref texturePath, ref hasAnyProp);
                         }
                     }
                     break;
@@ -1880,7 +2459,7 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
                 case "FontColor":
                     if (args.Count >= 1)
                     {
-                        var col = TryEvalColor(args[0].Expression, ctx.Colors);
+                        var col = TryEvalColor(args[0].Expression, ctx.Colors, ctx.Numbers, ctx.Strings);
                         if (col != null)
                         {
                             fontColor = col;
@@ -1892,7 +2471,7 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
                 case "Modulate":
                     if (args.Count >= 1)
                     {
-                        var col = TryEvalColor(args[0].Expression, ctx.Colors);
+                        var col = TryEvalColor(args[0].Expression, ctx.Colors, ctx.Numbers, ctx.Strings);
                         if (col != null)
                         {
                             modulateSelf = col;
@@ -1918,22 +2497,45 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
         if (!hasAnyProp || sel.HasUnresolvedFilter)
             return null;
 
-        if (sel.ElementType == null && sel.Classes.Count == 0 && sel.Identifier == null)
-            return null;
+        return BuildStyleRuleDto(
+            sel, styleBox, inactiveStyleBox, foregroundStyleBox,
+            fontColor, inactiveFontColor, modulateSelf, fontSpec, texturePath, relPath);
+    }
 
+    private static StyleRuleDto BuildStyleRuleDto(
+        SelectorBuilder sel,
+        MutableStyleBox? styleBox,
+        MutableStyleBox? inactiveStyleBox,
+        MutableStyleBox? foregroundStyleBox,
+        string? fontColor,
+        string? inactiveFontColor,
+        string? modulateSelf,
+        FontSpecDto? fontSpec,
+        string? texturePath,
+        string relPath)
+    {
+        var distinctPseudos = sel.Pseudos.Distinct(StringComparer.Ordinal).ToList();
+        var directParent = sel.Parents.Count > 0 ? sel.Parents[0] : null;
         return new StyleRuleDto(
             ElementType: sel.ElementType,
             Classes: sel.Classes.Distinct(StringComparer.Ordinal).ToList(),
-            Pseudo: sel.Pseudo,
-            ParentElementType: sel.ParentElementType,
-            ParentClasses: sel.ParentClasses,
+            Pseudo: distinctPseudos.Count > 0 ? distinctPseudos[0] : null,
+            ParentElementType: directParent?.ElementType,
+            ParentClasses: directParent?.Classes ?? [],
             StyleBox: styleBox?.ToDto(),
             FontColor: fontColor,
             ModulateSelf: modulateSelf,
             Font: fontSpec,
             SourceFile: relPath,
             Identifier: sel.Identifier,
-            TexturePath: texturePath
+            TexturePath: texturePath,
+            Pseudos: distinctPseudos.Count > 0 ? distinctPseudos : null,
+            ParentIdentifier: directParent?.Identifier,
+            ParentPseudos: directParent?.Pseudos,
+            Parents: sel.Parents.Count > 0 ? sel.Parents : null,
+            InactiveStyleBox: inactiveStyleBox?.ToDto(),
+            InactiveFontColor: inactiveFontColor,
+            ForegroundStyleBox: foregroundStyleBox?.ToDto()
         );
     }
 
@@ -1948,43 +2550,90 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
             return null;
 
         MutableStyleBox? styleBox = null;
+        MutableStyleBox? inactiveStyleBox = null;
+        MutableStyleBox? foregroundStyleBox = null;
         string? fontColor = null;
+        string? inactiveFontColor = null;
         string? modulateSelf = null;
         FontSpecDto? fontSpec = null;
         string? texturePath = null;
         var hasAnyProp = false;
 
-        foreach (var creation in propsExpr.DescendantNodesAndSelf().OfType<BaseObjectCreationExpressionSyntax>())
+        if (propsExpr is IdentifierNameSyntax propListId &&
+            ctx.StylePropertyLists.TryGetValue(propListId.Identifier.Text, out var savedProps))
         {
-            var args = creation.ArgumentList?.Arguments;
-            if (args == null || args.Value.Count < 2)
-                continue;
+            foreach (var p in savedProps)
+            {
+                ApplyRuleProperty(p.Name, p.ValueExpr, ctx, registerFont,
+                    ref styleBox, ref inactiveStyleBox, ref foregroundStyleBox,
+                    ref fontColor, ref inactiveFontColor, ref modulateSelf,
+                    ref fontSpec, ref texturePath, ref hasAnyProp);
+            }
+        }
+        else if (propsExpr is CollectionExpressionSyntax colProps)
+        {
+            foreach (var elem in colProps.Elements)
+            {
+                if (elem is SpreadElementSyntax spread &&
+                    spread.Expression is IdentifierNameSyntax spId &&
+                    ctx.StylePropertyLists.TryGetValue(spId.Identifier.Text, out var spProps))
+                {
+                    foreach (var p in spProps)
+                    {
+                        ApplyRuleProperty(p.Name, p.ValueExpr, ctx, registerFont,
+                            ref styleBox, ref inactiveStyleBox, ref foregroundStyleBox,
+                            ref fontColor, ref inactiveFontColor, ref modulateSelf,
+                            ref fontSpec, ref texturePath, ref hasAnyProp);
+                    }
+                }
+                else if (elem is ExpressionElementSyntax exprElem &&
+                         exprElem.Expression is BaseObjectCreationExpressionSyntax creation &&
+                         (creation is not ObjectCreationExpressionSyntax oc ||
+                          oc.Type.ToString().EndsWith("StyleProperty", StringComparison.Ordinal)) &&
+                         creation.ArgumentList is { Arguments.Count: >= 2 } args)
+                {
+                    var propName = TryEvalSimpleString(args.Arguments[0].Expression, ctx.Strings);
+                    if (propName != null)
+                    {
+                        ApplyRuleProperty(propName, args.Arguments[1].Expression, ctx, registerFont,
+                            ref styleBox, ref inactiveStyleBox, ref foregroundStyleBox,
+                            ref fontColor, ref inactiveFontColor, ref modulateSelf,
+                            ref fontSpec, ref texturePath, ref hasAnyProp);
+                    }
+                }
+            }
+        }
+        else
+        {
+            foreach (var creation in propsExpr.DescendantNodesAndSelf().OfType<BaseObjectCreationExpressionSyntax>())
+            {
+                if (creation is ObjectCreationExpressionSyntax oc &&
+                    oc.Type.ToString().EndsWith("StyleProperty", StringComparison.Ordinal) == false)
+                {
+                    continue;
+                }
 
-            var propName = TryEvalSimpleString(args.Value[0].Expression, ctx.Strings);
-            if (propName == null)
-                continue;
+                var args = creation.ArgumentList?.Arguments;
+                if (args == null || args.Value.Count < 2)
+                    continue;
 
-            ApplyRuleProperty(propName, args.Value[1].Expression, ctx, registerFont,
-                ref styleBox, ref fontColor, ref modulateSelf, ref fontSpec, ref texturePath, ref hasAnyProp);
+                var propName = TryEvalSimpleString(args.Value[0].Expression, ctx.Strings);
+                if (propName == null)
+                    continue;
+
+                ApplyRuleProperty(propName, args.Value[1].Expression, ctx, registerFont,
+                    ref styleBox, ref inactiveStyleBox, ref foregroundStyleBox,
+                    ref fontColor, ref inactiveFontColor, ref modulateSelf,
+                    ref fontSpec, ref texturePath, ref hasAnyProp);
+            }
         }
 
-        if (!hasAnyProp || (sel.ElementType == null && sel.Classes.Count == 0 && sel.Identifier == null))
+        if (!hasAnyProp)
             return null;
 
-        return new StyleRuleDto(
-            ElementType: sel.ElementType,
-            Classes: sel.Classes.Distinct(StringComparer.Ordinal).ToList(),
-            Pseudo: sel.Pseudo,
-            ParentElementType: sel.ParentElementType,
-            ParentClasses: sel.ParentClasses,
-            StyleBox: styleBox?.ToDto(),
-            FontColor: fontColor,
-            ModulateSelf: modulateSelf,
-            Font: fontSpec,
-            SourceFile: relPath,
-            Identifier: sel.Identifier,
-            TexturePath: texturePath
-        );
+        return BuildStyleRuleDto(
+            sel, styleBox, inactiveStyleBox, foregroundStyleBox,
+            fontColor, inactiveFontColor, modulateSelf, fontSpec, texturePath, relPath);
     }
 
     private static void ApplyRuleProperty(
@@ -1993,7 +2642,10 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
         EvalContext ctx,
         Func<string, int, FontSpecDto> registerFont,
         ref MutableStyleBox? styleBox,
+        ref MutableStyleBox? inactiveStyleBox,
+        ref MutableStyleBox? foregroundStyleBox,
         ref string? fontColor,
+        ref string? inactiveFontColor,
         ref string? modulateSelf,
         ref FontSpecDto? fontSpec,
         ref string? texturePath,
@@ -2001,12 +2653,32 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
     {
         switch (propName)
         {
-            case "panel" or "stylebox" or "background" or "tab-stylebox" or "foreground":
+            case "panel" or "stylebox" or "background" or "tab-stylebox":
             {
                 var box = TryEvalStyleBox(valExpr, ctx);
                 if (box != null)
                 {
                     styleBox = box;
+                    hasAnyProp = true;
+                }
+                break;
+            }
+            case "tab-stylebox-inactive":
+            {
+                var box = TryEvalStyleBox(valExpr, ctx);
+                if (box != null)
+                {
+                    inactiveStyleBox = box;
+                    hasAnyProp = true;
+                }
+                break;
+            }
+            case "foreground" or "fill":
+            {
+                var box = TryEvalStyleBox(valExpr, ctx);
+                if (box != null)
+                {
+                    foregroundStyleBox = box;
                     hasAnyProp = true;
                 }
                 break;
@@ -2023,7 +2695,7 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
             }
             case "font-color" or "tab-font-color":
             {
-                var col = TryEvalColor(valExpr, ctx.Colors);
+                var col = TryEvalColor(valExpr, ctx.Colors, ctx.Numbers, ctx.Strings);
                 if (col != null)
                 {
                     fontColor = col;
@@ -2031,9 +2703,19 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
                 }
                 break;
             }
+            case "tab-font-color-inactive":
+            {
+                var col = TryEvalColor(valExpr, ctx.Colors, ctx.Numbers, ctx.Strings);
+                if (col != null)
+                {
+                    inactiveFontColor = col;
+                    hasAnyProp = true;
+                }
+                break;
+            }
             case "modulate-self":
             {
-                var col = TryEvalColor(valExpr, ctx.Colors);
+                var col = TryEvalColor(valExpr, ctx.Colors, ctx.Numbers, ctx.Strings);
                 if (col != null)
                 {
                     modulateSelf = col;
@@ -2068,25 +2750,50 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
                 var args = oc.ArgumentList?.Arguments;
                 if (args != null)
                 {
-                    if (args.Value.Count >= 1)
-                        sel.ElementType = TryEvalTypeOfName(args.Value[0].Expression);
-                    if (args.Value.Count >= 2 && IsNullLiteral(args.Value[1].Expression) == false)
+                    ExpressionSyntax? typeArg = null;
+                    ExpressionSyntax? classesArg = null;
+                    ExpressionSyntax? idArg = null;
+                    ExpressionSyntax? pseudoArg = null;
+
+                    for (var idx = 0; idx < args.Value.Count; idx++)
                     {
-                        var classes = TryEvalStringCollection(args.Value[1].Expression, ctx.Strings, out var hadUnresolvedCls);
-                        sel.Classes.AddRange(classes);
-                        if (hadUnresolvedCls || classes.Count == 0) sel.HasUnresolvedFilter = true;
+                        var arg = args.Value[idx];
+                        var name = arg.NameColon?.Name.Identifier.Text;
+                        if (string.Equals(name, "type", StringComparison.OrdinalIgnoreCase)) typeArg = arg.Expression;
+                        else if (string.Equals(name, "classes", StringComparison.OrdinalIgnoreCase)) classesArg = arg.Expression;
+                        else if (string.Equals(name, "identifier", StringComparison.OrdinalIgnoreCase)) idArg = arg.Expression;
+                        else if (string.Equals(name, "pseudoClasses", StringComparison.OrdinalIgnoreCase)) pseudoArg = arg.Expression;
+                        else if (name == null)
+                        {
+                            if (idx == 0) typeArg = arg.Expression;
+                            else if (idx == 1) classesArg = arg.Expression;
+                            else if (idx == 2) idArg = arg.Expression;
+                            else if (idx == 3) pseudoArg = arg.Expression;
+                        }
                     }
-                    if (args.Value.Count >= 3 && IsNullLiteral(args.Value[2].Expression) == false)
+
+                    if (typeArg != null && !IsNullLiteral(typeArg))
+                        sel.ElementType = TryEvalTypeOfName(typeArg);
+
+                    if (classesArg != null && !IsNullLiteral(classesArg))
                     {
-                        var idVal = TryEvalSimpleString(args.Value[2].Expression, ctx.Strings);
+                        var classes = TryEvalStringCollection(classesArg, ctx.Strings, out var hadUnresolvedCls);
+                        sel.Classes.AddRange(classes);
+                        if (hadUnresolvedCls) sel.HasUnresolvedFilter = true;
+                    }
+
+                    if (idArg != null && !IsNullLiteral(idArg))
+                    {
+                        var idVal = TryEvalSimpleString(idArg, ctx.Strings);
                         if (!string.IsNullOrWhiteSpace(idVal)) sel.Identifier = idVal;
                         else sel.HasUnresolvedFilter = true;
                     }
-                    if (args.Value.Count >= 4 && IsNullLiteral(args.Value[3].Expression) == false)
+
+                    if (pseudoArg != null && !IsNullLiteral(pseudoArg))
                     {
-                        var pseudos = TryEvalStringCollection(args.Value[3].Expression, ctx.Strings, out var hadUnresolvedPs);
-                        if (pseudos.Count > 0) sel.Pseudo = pseudos[0];
-                        if (hadUnresolvedPs || pseudos.Count == 0) sel.HasUnresolvedFilter = true;
+                        var pseudos = TryEvalStringCollection(pseudoArg, ctx.Strings, out var hadUnresolvedPs);
+                        sel.Pseudos.AddRange(pseudos);
+                        if (hadUnresolvedPs) sel.HasUnresolvedFilter = true;
                     }
                 }
                 return sel;
@@ -2097,10 +2804,20 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
                 ExpressionSyntax? parentExpr = null;
                 ExpressionSyntax? childExpr = null;
 
-                if (oc.ArgumentList?.Arguments.Count >= 2)
+                if (oc.ArgumentList?.Arguments is { Count: >= 2 } scArgs)
                 {
-                    parentExpr = oc.ArgumentList.Arguments[0].Expression;
-                    childExpr = oc.ArgumentList.Arguments[1].Expression;
+                    for (var idx = 0; idx < scArgs.Count; idx++)
+                    {
+                        var a = scArgs[idx];
+                        var name = a.NameColon?.Name.Identifier.Text;
+                        if (string.Equals(name, "parent", StringComparison.OrdinalIgnoreCase)) parentExpr = a.Expression;
+                        else if (string.Equals(name, "child", StringComparison.OrdinalIgnoreCase)) childExpr = a.Expression;
+                        else if (name == null)
+                        {
+                            if (idx == 0) parentExpr = a.Expression;
+                            else if (idx == 1) childExpr = a.Expression;
+                        }
+                    }
                 }
 
                 if (oc.Initializer != null)
@@ -2121,8 +2838,9 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
                 if (parentExpr != null)
                 {
                     var pSel = ParseSelectorExpression(parentExpr, ctx);
-                    sel.ParentElementType = pSel.ElementType;
-                    sel.ParentClasses = pSel.Classes;
+                    sel.Parents.Add(pSel.ToParentDto());
+                    if (pSel.Parents.Count > 0)
+                        sel.Parents.AddRange(pSel.Parents);
                     if (pSel.HasUnresolvedFilter) sel.HasUnresolvedFilter = true;
                 }
 
@@ -2159,11 +2877,48 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
                     if (!string.IsNullOrWhiteSpace(idVal)) sel.Identifier = idVal;
                     else sel.HasUnresolvedFilter = true;
                 }
-                else if (method == "Pseudo" && args.Count > 0)
+                else if (method == "Pseudo")
                 {
-                    var psVal = TryEvalSimpleString(args[0].Expression, ctx.Strings);
-                    if (!string.IsNullOrWhiteSpace(psVal)) sel.Pseudo = psVal;
-                    else sel.HasUnresolvedFilter = true;
+                    foreach (var a in args)
+                    {
+                        var psVal = TryEvalSimpleString(a.Expression, ctx.Strings);
+                        if (!string.IsNullOrWhiteSpace(psVal)) sel.Pseudos.Add(psVal);
+                        else sel.HasUnresolvedFilter = true;
+                    }
+                }
+                else if (method == "Parent" && args.Count > 0)
+                {
+                    var pSel = ParseSelectorExpression(args[0].Expression, ctx);
+                    sel.Parents.Insert(0, pSel.ToParentDto());
+                    if (pSel.Parents.Count > 0)
+                        sel.Parents.InsertRange(1, pSel.Parents);
+                    if (pSel.HasUnresolvedFilter) sel.HasUnresolvedFilter = true;
+                }
+                else if (method is "ParentOf" or "Child")
+                {
+                    if (sel.ElementType != null || sel.Classes.Count > 0 || sel.Identifier != null || sel.Pseudos.Count > 0)
+                    {
+                        sel.Parents.Insert(0, sel.ToParentDto());
+                        sel.ElementType = null;
+                        sel.Classes = [];
+                        sel.Identifier = null;
+                        sel.Pseudos = [];
+                    }
+                    if (genericArg != null)
+                    {
+                        sel.ElementType = genericArg;
+                    }
+                    else if (args.Count > 0)
+                    {
+                        var childSel = ParseSelectorExpression(args[0].Expression, ctx);
+                        sel.ElementType = childSel.ElementType ?? sel.ElementType;
+                        sel.Classes.AddRange(childSel.Classes);
+                        sel.Identifier = childSel.Identifier ?? sel.Identifier;
+                        sel.Pseudos.AddRange(childSel.Pseudos);
+                        if (childSel.Parents.Count > 0)
+                            sel.Parents.InsertRange(0, childSel.Parents);
+                        if (childSel.HasUnresolvedFilter) sel.HasUnresolvedFilter = true;
+                    }
                 }
             }
         }
@@ -2195,6 +2950,16 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
         if (IsNullLiteral(expr))
             return list;
 
+        // Empty arrays / collection expressions (Array.Empty<string>(), new string[0], [])
+        if (expr is CollectionExpressionSyntax ce && ce.Elements.Count == 0)
+            return list;
+        if (expr is InvocationExpressionSyntax emptyInv &&
+            GetMethodShortName(emptyInv.Expression) == "Empty")
+            return list;
+        if (expr is ArrayCreationExpressionSyntax ace &&
+            (ace.Initializer == null || ace.Initializer.Expressions.Count == 0))
+            return list;
+
         var single = TryEvalSimpleString(expr, knownStrings);
         if (single != null)
         {
@@ -2203,10 +2968,26 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
         }
 
         var sawElements = false;
+        if (expr is CollectionExpressionSyntax colExpr)
+        {
+            foreach (var elem in colExpr.Elements)
+            {
+                if (elem is ExpressionElementSyntax exprElem)
+                {
+                    sawElements = true;
+                    var s = TryEvalSimpleString(exprElem.Expression, knownStrings);
+                    if (!string.IsNullOrWhiteSpace(s))
+                        list.Add(s);
+                    else
+                        hadUnresolved = true;
+                }
+            }
+            return list;
+        }
+
         foreach (var item in expr.DescendantNodes().OfType<ExpressionSyntax>())
         {
-            if (item.Parent is InitializerExpressionSyntax ||
-                item.Parent?.GetType().Name == "ExpressionElementSyntax")
+            if (item.Parent is InitializerExpressionSyntax)
             {
                 sawElements = true;
                 var s = TryEvalSimpleString(item, knownStrings);
@@ -2228,20 +3009,45 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
         if (expr is IdentifierNameSyntax id && ctx.StyleBoxes.TryGetValue(id.Identifier.Text, out var existing))
             return existing.Clone();
 
-        if (expr is MemberAccessExpressionSyntax ma && ctx.StyleBoxes.TryGetValue(ma.Name.Identifier.Text, out var memberBox))
-            return memberBox.Clone();
+        if (expr is MemberAccessExpressionSyntax ma)
+        {
+            if (ctx.StyleBoxes.TryGetValue(ma.ToString(), out var qualBox))
+                return qualBox.Clone();
+            if (ctx.StyleBoxes.TryGetValue(ma.Name.Identifier.Text, out var memberBox))
+                return memberBox.Clone();
+        }
 
         if (expr is ObjectCreationExpressionSyntax oc)
         {
             var typeName = oc.Type.ToString();
+            if (typeName.EndsWith("StyleBoxEmpty", StringComparison.Ordinal))
+            {
+                return new MutableStyleBox { Kind = "empty" };
+            }
+
             if (typeName.EndsWith("StyleBoxFlat", StringComparison.Ordinal))
             {
-                var box = new MutableStyleBox { Kind = "flat" };
+                MutableStyleBox box;
                 if (oc.ArgumentList?.Arguments.Count > 0)
                 {
-                    var bg = TryEvalColor(oc.ArgumentList.Arguments[0].Expression, ctx.Colors);
-                    if (bg != null) box.BackgroundColor = bg;
+                    var arg0 = oc.ArgumentList.Arguments[0].Expression;
+                    if (TryEvalStyleBox(arg0, ctx) is { } baseFlat)
+                    {
+                        box = baseFlat.Clone();
+                        box.Kind = "flat";
+                    }
+                    else
+                    {
+                        box = new MutableStyleBox { Kind = "flat" };
+                        var bg = TryEvalColor(arg0, ctx.Colors, ctx.Numbers, ctx.Strings);
+                        if (bg != null) box.BackgroundColor = bg;
+                    }
                 }
+                else
+                {
+                    box = new MutableStyleBox { Kind = "flat" };
+                }
+
                 ApplyInitializer(box, oc.Initializer, ctx);
                 return box;
             }
@@ -2275,6 +3081,16 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
                 if (texPath != null)
                 {
                     var box = new MutableStyleBox { Kind = "texture", TexturePath = texPath };
+                    if (inv.ArgumentList.Arguments.Count == 1 &&
+                        TryEvalThickness(inv.ArgumentList.Arguments[0].Expression, ctx.Numbers) is { } thick)
+                    {
+                        box.PatchLeft = thick.L;
+                        box.PatchTop = thick.T;
+                        box.PatchRight = thick.R;
+                        box.PatchBottom = thick.B;
+                        return box;
+                    }
+
                     var nums = inv.ArgumentList.Arguments
                         .Select(a => TryEvalFloat(a.Expression, ctx.Numbers))
                         .Where(v => v.HasValue)
@@ -2306,7 +3122,7 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
                 var box = new MutableStyleBox { Kind = "flat" };
                 foreach (var arg in inv.ArgumentList.Arguments)
                 {
-                    var col = TryEvalColor(arg.Expression, ctx.Colors);
+                    var col = TryEvalColor(arg.Expression, ctx.Colors, ctx.Numbers, ctx.Strings);
                     if (col != null && box.BackgroundColor == null)
                     {
                         box.BackgroundColor = col;
@@ -2344,15 +3160,15 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
         switch (propName)
         {
             case "BackgroundColor":
-                box.BackgroundColor = TryEvalColor(valExpr, ctx.Colors) ?? box.BackgroundColor;
+                box.BackgroundColor = TryEvalColor(valExpr, ctx.Colors, ctx.Numbers, ctx.Strings) ?? box.BackgroundColor;
                 break;
 
             case "BorderColor":
-                box.BorderColor = TryEvalColor(valExpr, ctx.Colors) ?? box.BorderColor;
+                box.BorderColor = TryEvalColor(valExpr, ctx.Colors, ctx.Numbers, ctx.Strings) ?? box.BorderColor;
                 break;
 
             case "Modulate":
-                box.Modulate = TryEvalColor(valExpr, ctx.Colors) ?? box.Modulate;
+                box.Modulate = TryEvalColor(valExpr, ctx.Colors, ctx.Numbers, ctx.Strings) ?? box.Modulate;
                 break;
 
             case "Texture":
@@ -2407,7 +3223,12 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
 
         if (expr is MemberAccessExpressionSyntax ma)
         {
-            if (ctx.Textures.TryGetValue(ma.ToString(), out var tFull))
+            var full = ma.ToString();
+            if (full is "Texture.White" or "Robust.Client.Graphics.Texture.White")
+                return "__white__";
+            if (full is "Texture.Transparent" or "Robust.Client.Graphics.Texture.Transparent")
+                return "__transparent__";
+            if (ctx.Textures.TryGetValue(full, out var tFull))
                 return ctx.NormalizeTexturePath(tFull);
             if (ctx.Textures.TryGetValue(ma.Name.Identifier.Text, out var tShort))
                 return ctx.NormalizeTexturePath(tShort);
@@ -2416,7 +3237,7 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
         if (expr is InvocationExpressionSyntax inv)
         {
             var m = GetMethodShortName(inv.Expression);
-            if (m is "GetTexture" or "GetResource" or "GetTextureOrNull" or "Sprite" &&
+            if (m is "GetTexture" or "GetResource" or "GetTextureOrNull" or "ResolveTexture" or "ResolveTextureOrNull" or "Sprite" &&
                 inv.ArgumentList.Arguments.Count > 0)
             {
                 var argExpr = inv.ArgumentList.Arguments[0].Expression;
@@ -2640,7 +3461,11 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
         return lookup.Values.FirstOrDefault();
     }
 
-    private static string? TryEvalColor(ExpressionSyntax expr, Dictionary<string, string> knownColors)
+    private static string? TryEvalColor(
+        ExpressionSyntax expr,
+        Dictionary<string, string> knownColors,
+        Dictionary<string, float>? knownNums = null,
+        Dictionary<string, string>? knownStrings = null)
     {
         if (expr is IdentifierNameSyntax id)
         {
@@ -2668,24 +3493,40 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
             var m = GetMethodShortName(inv.Expression);
             var args = inv.ArgumentList.Arguments;
 
-            if (m == "FromHex" && args.Count >= 1 &&
-                args[0].Expression is LiteralExpressionSyntax hexLit &&
-                hexLit.IsKind(SyntaxKind.StringLiteralExpression))
+            if (m == "FromHex" && args.Count >= 1)
             {
-                return NormalizeHexColor(hexLit.Token.ValueText);
+                var hexStr = args[0].Expression is LiteralExpressionSyntax hexLit &&
+                             hexLit.IsKind(SyntaxKind.StringLiteralExpression)
+                    ? hexLit.Token.ValueText
+                    : (knownStrings != null ? TryEvalSimpleString(args[0].Expression, knownStrings) : null);
+                if (hexStr != null)
+                    return NormalizeHexColor(hexStr);
             }
 
             if (m == "WithAlpha" && inv.Expression is MemberAccessExpressionSyntax maInner && args.Count >= 1)
             {
-                var baseCol = TryEvalColor(maInner.Expression, knownColors);
-                var alpha = TryEvalFloat(args[0].Expression, null);
+                var baseCol = TryEvalColor(maInner.Expression, knownColors, knownNums, knownStrings);
+                var alpha = TryEvalFloat(args[0].Expression, knownNums);
                 if (baseCol != null && alpha.HasValue)
                     return ApplyAlphaToHex(baseCol, alpha.Value);
             }
 
+            if (m is "FromBytes" or "FromBytesSrgb" && args.Count is 3 or 4)
+            {
+                var vals = args.Select(a => TryEvalFloat(a.Expression, knownNums)).ToArray();
+                if (vals.All(v => v.HasValue))
+                {
+                    var r = (byte)Math.Clamp((int)Math.Round(vals[0]!.Value), 0, 255);
+                    var g = (byte)Math.Clamp((int)Math.Round(vals[1]!.Value), 0, 255);
+                    var b = (byte)Math.Clamp((int)Math.Round(vals[2]!.Value), 0, 255);
+                    var a = vals.Length == 4 ? (byte)Math.Clamp((int)Math.Round(vals[3]!.Value), 0, 255) : (byte)255;
+                    return $"#{r:X2}{g:X2}{b:X2}{a:X2}";
+                }
+            }
+
             if (m is "FromSrgb" or "FromHsv" && args.Count >= 1)
             {
-                var inner = TryEvalColor(args[0].Expression, knownColors);
+                var inner = TryEvalColor(args[0].Expression, knownColors, knownNums, knownStrings);
                 if (inner != null) return inner;
             }
         }
@@ -2697,7 +3538,7 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
             if (isColor && oc.ArgumentList.Arguments.Count is 3 or 4)
             {
                 var vals = oc.ArgumentList.Arguments
-                    .Select(a => TryEvalFloat(a.Expression, null))
+                    .Select(a => TryEvalFloat(a.Expression, knownNums))
                     .ToArray();
 
                 if (vals.All(v => v.HasValue))
@@ -2793,19 +3634,64 @@ public sealed partial class AssetAndStyleService(AppLogService logs) : IDisposab
     {
         if (expr is LiteralExpressionSyntax lit && lit.IsKind(SyntaxKind.NumericLiteralExpression))
         {
-            var raw = lit.Token.ValueText.TrimEnd('f', 'F', 'd', 'D', 'm', 'M');
+            if (lit.Token.Value != null)
+            {
+                try
+                {
+                    return Convert.ToSingle(lit.Token.Value, CultureInfo.InvariantCulture);
+                }
+                catch
+                {
+                    // Fall back to raw text parsing
+                }
+            }
+            var raw = lit.Token.ValueText.Replace("_", string.Empty).TrimEnd('f', 'F', 'd', 'D', 'm', 'M');
             if (float.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var f))
                 return f;
         }
 
-        if (expr is PrefixUnaryExpressionSyntax prefix && prefix.IsKind(SyntaxKind.UnaryMinusExpression))
+        if (expr is ParenthesizedExpressionSyntax paren)
+            return TryEvalFloat(paren.Expression, knownNums);
+
+        if (expr is CastExpressionSyntax cast)
+            return TryEvalFloat(cast.Expression, knownNums);
+
+        if (expr is PrefixUnaryExpressionSyntax prefix)
         {
-            var inner = TryEvalFloat(prefix.Operand, knownNums);
-            return inner.HasValue ? -inner.Value : null;
+            if (prefix.IsKind(SyntaxKind.UnaryMinusExpression))
+            {
+                var inner = TryEvalFloat(prefix.Operand, knownNums);
+                return inner.HasValue ? -inner.Value : null;
+            }
+            if (prefix.IsKind(SyntaxKind.UnaryPlusExpression))
+                return TryEvalFloat(prefix.Operand, knownNums);
+        }
+
+        if (expr is BinaryExpressionSyntax bin)
+        {
+            var l = TryEvalFloat(bin.Left, knownNums);
+            var r = TryEvalFloat(bin.Right, knownNums);
+            if (l.HasValue && r.HasValue)
+            {
+                return bin.Kind() switch
+                {
+                    SyntaxKind.AddExpression => l.Value + r.Value,
+                    SyntaxKind.SubtractExpression => l.Value - r.Value,
+                    SyntaxKind.MultiplyExpression => l.Value * r.Value,
+                    SyntaxKind.DivideExpression when Math.Abs(r.Value) > float.Epsilon => l.Value / r.Value,
+                    _ => null
+                };
+            }
         }
 
         if (expr is IdentifierNameSyntax id && knownNums != null && knownNums.TryGetValue(id.Identifier.Text, out var n))
             return n;
+
+        if (expr is MemberAccessExpressionSyntax ma && knownNums != null)
+        {
+            if (knownNums.TryGetValue(ma.ToString(), out var qual)) return qual;
+            if (knownNums.TryGetValue(ma.Name.Identifier.Text, out var shortNum)) return shortNum;
+        }
 
         return null;
     }

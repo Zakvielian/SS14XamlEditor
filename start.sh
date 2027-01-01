@@ -60,9 +60,11 @@ echo "[3/3] Starting Vite frontend..."
 (cd "$SCRIPT_DIR/frontend" && npm run dev) &
 FRONTEND_PID=$!
 
-echo "Waiting for web UI at http://localhost:5173 ..."
-for _ in $(seq 1 30); do
-  if command -v curl >/dev/null 2>&1 && curl -s -o /dev/null http://localhost:5173; then
+echo "Waiting for backend (http://localhost:5050) and web UI (http://localhost:5173)..."
+for _ in $(seq 1 90); do
+  if command -v curl >/dev/null 2>&1 \
+    && curl -sf -o /dev/null http://localhost:5050/api/health \
+    && curl -sf -o /dev/null http://localhost:5173; then
     break
   fi
   sleep 1

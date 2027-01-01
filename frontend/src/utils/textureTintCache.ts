@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import type { RsiMeta } from '../types';
+import { isNeutralWhite, parseColorToRgba } from './styleMatcher';
 
 const MAX_TINT_PIXELS = 512 * 512;
 
@@ -22,35 +23,8 @@ export function clearResourceCaches(): void {
   rsiInFlight.clear();
 }
 
-function isNeutralWhite(hex: string | null | undefined): boolean {
-  if (!hex) return true;
-  const clean = hex.trim().toUpperCase();
-  return clean === '#FFFFFF' || clean === '#FFFFFFFF' || clean === '#FFF' || clean === 'WHITE';
-}
-
-function parseHexRgba(hex: string): { r: number; g: number; b: number; a: number } | null {
-  const clean = hex.trim().replace(/^#/, '');
-  if (clean.length === 6) {
-    return {
-      r: parseInt(clean.slice(0, 2), 16),
-      g: parseInt(clean.slice(2, 4), 16),
-      b: parseInt(clean.slice(4, 6), 16),
-      a: 255,
-    };
-  }
-  if (clean.length === 8) {
-    return {
-      r: parseInt(clean.slice(0, 2), 16),
-      g: parseInt(clean.slice(2, 4), 16),
-      b: parseInt(clean.slice(4, 6), 16),
-      a: parseInt(clean.slice(6, 8), 16),
-    };
-  }
-  return null;
-}
-
-async function computeTintedBlobUrl(resourceUrl: string, modulateHex: string): Promise<string | null> {
-  const rgba = parseHexRgba(modulateHex);
+async function computeTintedBlobUrl(resourceUrl: string, modulateColor: string): Promise<string | null> {
+  const rgba = parseColorToRgba(modulateColor);
   if (!rgba) return resourceUrl;
 
   return new Promise<string | null>((resolve) => {
@@ -112,7 +86,13 @@ export function useTintedTextureUrl(
   modulate: string | null | undefined,
   enabled = true
 ): string | null {
-  const rawUrl = enabled && texturePath ? api.getResourceUrl(texturePath) : null;
+  const isSpecial = texturePath === '__white__' || texturePath === '__transparent__';
+  const rawUrl =
+    enabled && texturePath && !isSpecial
+      ? texturePath.startsWith('/api/')
+        ? texturePath
+        : api.getResourceUrl(texturePath)
+      : null;
   const needsTint = Boolean(rawUrl && modulate && !isNeutralWhite(modulate));
   const cacheKey = needsTint ? `${rawUrl}|${modulate!.trim().toUpperCase()}` : null;
 

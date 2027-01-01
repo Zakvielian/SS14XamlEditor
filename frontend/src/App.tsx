@@ -7,7 +7,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
 } from 'react';
-import { api } from './api';
+import { api, isTransientBackendError } from './api';
 import { CatalogModal } from './components/CatalogModal';
 import { CodeBehindModal } from './components/CodeBehindModal';
 import { CodeEditor, type CodeEditorHandle } from './components/CodeEditor';
@@ -31,6 +31,7 @@ import type {
   TreeHistoryState,
   WorkspaceInfo,
 } from './types';
+import { extractLocKeysFromText } from './utils/loc';
 import { clearResourceCaches } from './utils/textureTintCache';
 import {
   deleteXamlNode,
@@ -108,16 +109,6 @@ function joinWorkspacePath(rootPath: string, relativePath: string): string {
 
 function cssEscapeAttr(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-}
-
-function extractLocKeysFromXaml(content: string): string[] {
-  const keys = new Set<string>();
-  const re = /\{Loc\s+['"]([^'"]+)['"]\s*\}/gi;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(content)) !== null) {
-    keys.add(m[1]);
-  }
-  return Array.from(keys).sort();
 }
 
 export default function App() {
@@ -531,14 +522,18 @@ export default function App() {
       setActiveThemeNameState((curr) => {
         if (curr === '__wireframe__') return curr;
         if (styles.themes.some((th) => th.name === curr)) return curr;
-        const fallback = styles.themes[0]?.name ?? '__wireframe__';
-        localStorage.setItem(ACTIVE_THEME_KEY, fallback);
-        return fallback;
+        const fallback = styles.themes[0]?.name;
+        if (fallback) {
+          localStorage.setItem(ACTIVE_THEME_KEY, fallback);
+          return fallback;
+        }
+        return '__wireframe__';
       });
 
       void refreshBackendLogs();
     } catch (e) {
       if (reqId !== assetsReqIdRef.current) return;
+      assetsRequestedForRootRef.current = null;
       reportError('AssetsAndStyles', e);
     } finally {
       if (reqId === assetsReqIdRef.current) {
@@ -578,15 +573,16 @@ export default function App() {
   }, [workspace, showDesigner, gamePreview, loadAssetsAndStyles]);
 
   // 1b. Анализ парного .xaml.cs (SetSize, дефолтные тексты и шрифты) ТОЛЬКО в «Игровом виде»
+  const activeTabRelPath = activeTab?.relativePath ?? null;
   useEffect(() => {
-    if (!workspace || !activeTab || !isActiveXaml || !showDesigner || !gamePreview) {
+    if (!workspace || !activeTabRelPath || !isActiveXaml || !showDesigner || !gamePreview) {
       setCodeBehindHints(null);
       return;
     }
 
     let cancelled = false;
     api
-      .getCodeBehindHints(activeTab.relativePath)
+      .getCodeBehindHints(activeTabRelPath)
       .then((hints) => {
         if (!cancelled) setCodeBehindHints(hints);
       })
@@ -597,16 +593,21 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [workspace, activeTab?.relativePath, isActiveXaml, showDesigner, gamePreview]);
+  }, [workspace, activeTabRelPath, isActiveXaml, showDesigner, gamePreview]);
 
-  // 2. Точечный резолв ТОЛЬКО ключей {Loc '...'} текущего .xaml файла + подсказок из .xaml.cs
+  // 2. Точечный резолв ТОЛЬКО ключей {Loc ...} текущего .xaml файла + подсказок из .xaml.cs
   const activeLocKeys = useMemo(() => {
     if (!activeTab || !isActiveXaml || !showDesigner || !gamePreview) return [];
-    const keys = new Set(extractLocKeysFromXaml(activeTab.content));
+    const keys = new Set(extractLocKeysFromText(activeTab.content));
     if (codeBehindHints) {
+      if (codeBehindHints.titleText) {
+        for (const k of extractLocKeysFromText(codeBehindHints.titleText)) {
+          keys.add(k);
+        }
+      }
       for (const h of Object.values(codeBehindHints.controls)) {
         if (h.text) {
-          for (const k of extractLocKeysFromXaml(h.text)) {
+          for (const k of extractLocKeysFromText(h.text)) {
             keys.add(k);
           }
         }
@@ -749,10 +750,25 @@ export default function App() {
   );
 
   const openWorkspaceByPath = useCallback(
-    async (targetPath: string) => {
+    async (targetPath: string, retryTransient = false) => {
       setError(null);
       try {
-        const info = await api.openWorkspace(targetPath);
+        let info: WorkspaceInfo | null = null;
+        const maxAttempts = retryTransient ? 8 : 1;
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+          try {
+            info = await api.openWorkspace(targetPath);
+            break;
+          } catch (e) {
+            if (attempt < maxAttempts && isTransientBackendError(e)) {
+              setStatus(t('status.waitingBackend'));
+              await new Promise((resolve) => setTimeout(resolve, 500));
+              continue;
+            }
+            throw e;
+          }
+        }
+        if (!info) return;
         localStorage.setItem(STORAGE_KEY, info.rootPath);
         clearResourceCaches();
         setWorkspace(info);
@@ -800,11 +816,33 @@ export default function App() {
     if (didAutoOpenRef.current) return;
     didAutoOpenRef.current = true;
     const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      void openWorkspaceByPath(saved);
-    } else {
-      void refreshBackendLogs();
-    }
+
+    const waitForBackend = async (): Promise<boolean> => {
+      if (await api.checkHealth()) return true;
+      setStatus(t('status.waitingBackend'));
+      for (let attempt = 0; attempt < 60; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        if (await api.checkHealth()) return true;
+      }
+      return false;
+    };
+
+    void (async () => {
+      if (!saved) {
+        if (await waitForBackend()) {
+          void refreshBackendLogs();
+        }
+        return;
+      }
+
+      const ready = await waitForBackend();
+      if (!ready) {
+        void openWorkspaceByPath(saved);
+        return;
+      }
+
+      await openWorkspaceByPath(saved, true);
+    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

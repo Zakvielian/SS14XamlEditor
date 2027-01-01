@@ -47,6 +47,13 @@ public sealed record FontSpecDto(
     string FamilyName
 );
 
+public sealed record StyleSelectorParentDto(
+    string? ElementType,
+    List<string> Classes,
+    string? Identifier = null,
+    List<string>? Pseudos = null
+);
+
 public sealed record StyleRuleDto(
     string? ElementType,
     List<string> Classes,
@@ -59,7 +66,14 @@ public sealed record StyleRuleDto(
     FontSpecDto? Font,
     string? SourceFile,
     string? Identifier = null,
-    string? TexturePath = null
+    string? TexturePath = null,
+    List<string>? Pseudos = null,
+    string? ParentIdentifier = null,
+    List<string>? ParentPseudos = null,
+    List<StyleSelectorParentDto>? Parents = null,
+    StyleBoxDto? InactiveStyleBox = null,
+    string? InactiveFontColor = null,
+    StyleBoxDto? ForegroundStyleBox = null
 );
 
 public sealed record StylesheetThemeDto(

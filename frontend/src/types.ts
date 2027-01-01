@@ -155,7 +155,7 @@ export interface LocalizationBundle {
 }
 
 export interface StyleBoxDef {
-  kind: 'flat' | 'texture';
+  kind: 'flat' | 'texture' | 'empty';
   backgroundColor?: string | null;
   borderColor?: string | null;
   borderTop?: number | null;
@@ -180,6 +180,13 @@ export interface FontSpec {
   familyName: string;
 }
 
+export interface StyleSelectorParent {
+  elementType: string | null;
+  classes: string[];
+  identifier?: string | null;
+  pseudos?: string[] | null;
+}
+
 export interface StyleRule {
   elementType: string | null;
   classes: string[];
@@ -193,6 +200,13 @@ export interface StyleRule {
   sourceFile: string | null;
   identifier?: string | null;
   texturePath?: string | null;
+  pseudos?: string[] | null;
+  parentIdentifier?: string | null;
+  parentPseudos?: string[] | null;
+  parents?: StyleSelectorParent[] | null;
+  inactiveStyleBox?: StyleBoxDef | null;
+  inactiveFontColor?: string | null;
+  foregroundStyleBox?: StyleBoxDef | null;
 }
 
 export interface StylesheetTheme {
