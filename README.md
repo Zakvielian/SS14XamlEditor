@@ -19,8 +19,8 @@ Works with **any SS14 fork** — just point it at your project folder.
 > Vibecoding!
 > This project was created using generative AI technologies. If you don't like it, don't use it.
 
-<!-- TODO: Replace with a screenshot of SS14 XAML Editor -->
-<img width="1919" height="747" alt="image" src="https://github.com/user-attachments/assets/f5e92e61-f329-4c3c-aba2-64ea7705eac7" />
+<img width="1919" height="747" alt="SS14 XAML Editor" src="SS14XamlEditor.png" />
+
 
 ---
 
@@ -113,8 +113,7 @@ This project is licensed under the [MIT License](LICENSE).
 > Вайбкодинг!
 > Весь этот проект создан с использованием генеративных ИИ-технологий. Если вам такое не нравится — просто не пользуйтесь им.
 
-<!-- TODO: Замени на скриншот SS14 XAML Editor -->
-<img width="1919" height="747" alt="image" src="https://github.com/user-attachments/assets/f5e92e61-f329-4c3c-aba2-64ea7705eac7" />
+<img width="1919" height="747" alt="SS14 XAML Editor" src="SS14XamlEditor.png" />
 
 ---
 
